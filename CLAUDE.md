@@ -844,6 +844,14 @@ the whole of `player_stage_history` before filtering, so the cost rises with
 every weekly capture: 23,084 rows at 88 ms as `authenticated`. Re-time it past
 roughly 100k rows.
 
+**`monthly_kpis` re-aggregates every bet on every load.** 108,508 wagering
+bets into 3,308 per-player rows, each time the Resumen opens, for 756 ms. The
+answer when it stops fitting is the one `player_sport_counts` and
+`player_bet_stats` already use: a real table rebuilt by a `refresh_*` function
+at the end of the Altenar import, behind `is_team_member()`. Months that are
+closed never change, so only the running month would need recomputing. Not
+worth building until somebody reports the page slow.
+
 **Six views still call `min_qualifying_deposit()` per row** — the four cohort
 views, `cohort_deposit_retention_period` and `dashboard_health`. Documented
 above; fix one when somebody reports it slow, not before.
@@ -1079,3 +1087,124 @@ Worth a look when somebody has time: `tiktok / paid` arrived the week of 9
 November with 675 sessions, 663 of them new users, and an engagement rate of
 **11.9%** against 71.8% for Direct and 85.2% for Organic Search. Paid traffic
 that does not engage is either the wrong audience or not human.
+
+## `excluded` was still being used for banned players, and it cost the book 14 real customers
+
+"A banned player's money is still money" above split the two meanings and
+documented `set_player_restricted()`. The split happened; the habit did not. On
+2026-12-08, **19 accounts carrying `excluded` had deposits** — the flag was
+still being reached for whenever somebody had to be stopped, which is exactly
+what the earlier note says it must not mean.
+
+Fourteen of them were real customers and were moved to `restricted`. Measured
+before and after:
+
+| `house_totals` | before | after |
+|---|---|---|
+| players | 6,510 | **6,524** |
+| deposits | 43,315,807 | **44,241,954** |
+| withdrawals | 31,418,160 | **32,529,107** |
+| GGR | 17,000,315 | **17,376,765** |
+
+Five stayed excluded, each for a reason that is genuinely "never was a
+customer": three disposable-email signups, one "familia", one marked
+"BANEO / Duplicado" — a second account of somebody already in the book, where
+counting it would double-count the person.
+
+- **This is why November's closing figures moved after they were first
+  reported.** Deposits for the month went to 19,653,789 and GGR to 8,956,295
+  once the fourteen came back. Nothing was recomputed wrongly the first time;
+  the book was simply 14 customers short.
+- The check that finds it is one query — `excluded` with `deposits > 0` — and
+  it is worth running whenever somebody has been banning accounts. Nothing in
+  the app warns about it, because `set_player_excluded()` is a legitimate
+  function and the screen offers both.
+- Segments now asks for confirmation before excluding a player who has
+  deposited, naming the amount. It does not block it — a disposable-email
+  account can have a deposit — but it makes the choice deliberate.
+
+## The monthly recap, and the two things it had to be told about the players
+
+The Overview ends with a month-against-month grid from the first month of
+operations: 32 rows in five groups (adquisición, dinero, juego, concentración
+en VIPs, actividad que no se repite), plus a notes thread per month.
+
+`monthly_kpis` tied to `kpis_for_range` across all five months and 19 metrics
+with zero differences, and both cuts add back to the whole exactly. **756 ms as
+`authenticated`**, running the query the page sends.
+
+### Medians and cuts force a per-player aggregate, and that is where it spilled
+
+Every other KPI view aggregates straight to a month. A median and a "without
+the VIPs" column cannot: they need one row per player per month first. That
+intermediate is 3,308 rows built from 108,508 bet rows, and it went to disk
+twice before it stopped:
+
+| | |
+|---|---|
+| `is_vip` decided inside the aggregate | 1,102 ms, 254 batches, 16 MB |
+| `vips` joined after aggregating | 933 ms |
+| five numerics per group instead of two | 129 batches, 8 MB |
+| cash GGR and open liability as a second pass | **753–756 ms, no spill** |
+
+Two rules out of it, both about `GROUP BY` rather than about this view:
+
+- **A computed expression in the GROUP BY is hashed per row.** `bv.id is not
+  null` over 108k rows built a hash table keyed on an expression. Resolving VIP
+  membership to a list of ids and joining it against the already-aggregated
+  rows gives the same answer against 3,308 rows.
+- **Per-group transition state is what decides whether a HashAggregate
+  spills**, not the number of groups. Carrying five numerics per group instead
+  of two was enough on its own. Month-level figures do not belong in a
+  per-player aggregate: a second pass over the same rows into five groups costs
+  nothing next to a spill.
+
+`EXPLAIN` names the spill plainly (`Batches: 254`), so time this view again if
+a column is ever added to `bet_player` or `dep_player`.
+
+### Restricted players count, and are shown separately
+
+Marcos's rule, and it is the right one: a player who deposited ten times and
+was then limited moved the business exactly as much as one who was not. Their
+money is in every figure above. What their activity is **not** is a reason to
+expect the same next month, so the last group carries the part that does not
+repeat — depositors who are restricted today, what they deposited, their share
+of the month, and the month's figures with them taken out.
+
+| | depositors restricted today | their deposits | share of month |
+|---|---|---|---|
+| September | 6 | 382,530 | 14.4% |
+| October | **42** | **4,537,567** | **29.8%** |
+| November | 10 | 755,300 | 3.8% |
+
+Repeatable deposits therefore grow **10,680,360 → 18,898,489, +77%**, against
+the headline's +29%. October was the month that flattered itself.
+
+- **The state is today's, applied backwards.** Nothing stores when a player was
+  restricted, so a ban in December re-labels October's row. That is the honest
+  reading for the question being asked ("what of this will not come back"), and
+  the screen says so rather than leaving it to be discovered.
+- The VIP cut works the same way and says so: the tier is today's. November's
+  **57 VIPs of 828 who wagered — 6.9% of players, 68.6% of GGR**, and GGR
+  without them *fell* 3,022,506 → 2,815,793 (−6.8%) while the headline rose
+  41%. That is the single most important number on the page.
+- `vip_tier_summary`'s coalesce trap applies here too: `vips` reads
+  `coalesce(rp.vip_tier, 'Prospecto')` so a player awaiting
+  `assign_vip_tiers()` cannot fall out of both sides of the cut.
+
+### The notes are the point, not the decoration
+
+`monthly_notes` mirrors `player_notes` exactly — byline stamped by a trigger
+from `auth.jwt()`, no foreign key to `players`, update and delete only for the
+author or an admin — and carries `is_ai` so a note written from this session
+reads as such. The figures say what happened and never say why; a month with
+GGR up 41% reads as a good month until somebody writes down that it was six
+players.
+
+`scripts/verify-monthly-kpis.mjs` guards the arithmetic in the build, 44 cases.
+Mutation-tested: changing which denominator the FTD rate uses breaks 3, and
+returning zero instead of null on a division by zero breaks 5. Two mutations
+did not bite on the first attempt and the fixtures were wrong, not the
+mutations — one fixture had the two FTD denominators equal, and
+`JSON.stringify(Infinity)` is `"null"`, so a division by zero passed as a
+refusal. Both are fixed; a verify script that cannot fail is worth nothing.
