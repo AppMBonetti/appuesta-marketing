@@ -226,7 +226,19 @@ export default function Segments({ s, lang }) {
   // asks for a reason and then reloads rather than hiding the row locally and
   // letting the figures above disagree with the list below.
   async function excludePlayer(player) {
-    const reason = window.prompt(s.seg.excludePrompt.replace("{player}", player.username || player.name || fullPlayerId(player.id)));
+    const label = player.username || player.name || fullPlayerId(player.id);
+    // `excluded` means "this account was never a customer" and takes its money
+    // out of every figure retroactively. A player who deposited is a customer,
+    // whatever they did afterwards, and the flag for banned, limited and
+    // self-excluded customers is `restricted` — which keeps the money and only
+    // drops them from the contact lists. Fourteen real customers had been
+    // excluded by the time anyone noticed, DOP 926,147 of their deposits gone
+    // from the book, so the two flags are no longer one click apart in silence.
+    if (Number(player.deposits) > 0
+        && !window.confirm(s.seg.excludeHasDeposits
+             .replace("{player}", label)
+             .replace("{amount}", fmtDOP(player.deposits)))) return;
+    const reason = window.prompt(s.seg.excludePrompt.replace("{player}", label));
     if (reason === null) return;
     setExcluding(player.id);
     const { error: err } = await supabase.rpc("set_player_excluded", {

@@ -14,6 +14,7 @@ import { fmtMoney } from "../lib/currency";
 import SparkTile from "../components/SparkTile";
 import CoverageBar from "../components/CoverageBar";
 import GoalTracker from "../components/GoalTracker";
+import MonthlyRecap from "../components/MonthlyRecap";
 
 const MODES = ["week", "month", "custom"];
 
@@ -393,6 +394,16 @@ export default function Overview({ s, lang }) {
           </AreaChart>
         </ResponsiveContainer>
       </Panel>
+
+      {/* Last on the page on purpose: the range bar above answers "how are we
+          doing right now", and this answers "how is the business trending" —
+          a different question, read less often, and worth the scroll. It
+          fetches monthly_kpis itself rather than deriving months from the
+          weeks above, because a month is not a sum of weeks: the week that
+          straddles a month end belongs to neither. */}
+      <div style={{ marginTop: 32 }}>
+        <MonthlyRecap s={s} lang={lang} />
+      </div>
     </>
   );
 }
