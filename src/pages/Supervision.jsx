@@ -30,9 +30,20 @@ import RestrictButton from "../components/RestrictButton";
 const WINDOWS = ["activo", "reciente", "enfriando", "tarde"];
 const SEVERITIES = ["critico", "alto", "medio"];
 
-const SEV_COLOR = { critico: C.accent, alto: C.warn, medio: C.inkDim };
+// Two scales, because the two columns answer different questions and sharing
+// one palette made them read as the same axis.
+//
+// `severity` is intensity: the house red, then orange, then gold. Nothing in
+// it is grey — a "medio" row is a smaller problem, not an absent one.
+const SEV_COLOR = { critico: "#E4022B", alto: "#F2994A", medio: "#C9A227" };
+
+// `window_state` is temperature, and it is literal: hot red while it is
+// happening, orange days after, BLUE once it is cooling, slate once it is
+// over. Grey for "enfriándose" read as "no data" rather than "cooling down".
+const WIN_COLOR = { activo: "#E4022B", reciente: "#F2994A", enfriando: "#4E8FD4", tarde: "#7A8696" };
 
 const CSV_COLUMNS = [
+  { label: "priority", value: p => p.priority },
   { label: "player_id", value: p => fullPlayerId(p.id) },
   { label: "name", value: p => p.name },
   { label: "username", value: p => p.username },
@@ -54,6 +65,11 @@ const CSV_COLUMNS = [
   { label: "total_balance_dop", value: p => p.total_balance },
   { label: "days_since_bet", value: p => p.days_since_bet },
   { label: "days_since_login", value: p => p.days_since_login },
+  { label: "last_event", value: p => p.last_event },
+  { label: "days_since_event", value: p => p.days_since_event },
+  { label: "net_since_event_dop", value: p => p.net_since_event },
+  { label: "recovered_amount_dop", value: p => p.recovered_amount },
+  { label: "net_up_30d", value: p => (p.net_up_30d ? "yes" : "no") },
   { label: "left_after_streak", value: p => (p.left_after_streak ? "yes" : "no") },
   { label: "never_withdrew", value: p => (p.never_withdrew ? "yes" : "no") },
   { label: "lifetime_deposits_dop", value: p => p.deposits },
@@ -71,21 +87,21 @@ function Badge({ children, color, soft }) {
       display: "inline-block", padding: "2px 7px", borderRadius: 5, fontSize: 10.5,
       fontWeight: 600, letterSpacing: 0.2, whiteSpace: "nowrap",
       color: soft ? color : "#fff",
-      background: soft ? alpha(color, 0.14) : color,
-      border: `1px solid ${alpha(color, soft ? 0.35 : 1)}`,
+      background: soft ? alpha(color, 14) : color,
+      border: `1px solid ${alpha(color, soft ? 38 : 100)}`,
     }}>{children}</span>
   );
 }
 
 /** A streak drawn as days, so 15 reads as a run and not as a number in a cell. */
-function StreakBar({ days, max }) {
+function StreakBar({ days, max, color = "#E4022B" }) {
   const n = Math.min(Number(days) || 0, 20);
   return (
     <span style={{ display: "inline-flex", gap: 1.5, verticalAlign: "middle" }}>
       {Array.from({ length: n }, (_, i) => (
         <span key={i} style={{
-          width: 3, height: 11, borderRadius: 1,
-          background: alpha(C.accent, 0.35 + Math.min(i / Math.max(max, 1), 1) * 0.6),
+          width: 3.5, height: 12, borderRadius: 1.5,
+          background: alpha(color, 55 + Math.min(i / Math.max(max, 1), 1) * 45),
         }} />
       ))}
     </span>
@@ -104,7 +120,7 @@ export default function Supervision({ s, lang }) {
     (async () => {
       const { data, error: err } = await supabase
         .from("player_loss_watch").select("*")
-        .order("worst_streak_loss", { ascending: false });
+        .order("priority", { ascending: false });
       if (!alive) return;
       if (err) setError(err.message); else setRows(data || []);
     })();
@@ -141,6 +157,7 @@ export default function Supervision({ s, lang }) {
   }, [rows, windowFilter, sevFilter, query]);
 
   const SORT_COLUMNS = useMemo(() => [
+    { key: "priority", align: "left", label: () => t.cols.priority, value: r => Number(r.priority) },
     { key: "player", kind: "text", align: "left", label: () => t.cols.player, value: r => r.name || r.username },
     { key: "tier", kind: "text", align: "left", label: () => t.cols.tier, value: r => r.vip_tier },
     { key: "streak", align: "left", label: () => t.cols.streak, value: r => r.worst_streak_days },
@@ -153,7 +170,7 @@ export default function Supervision({ s, lang }) {
     { key: "net", label: () => t.cols.netToHouse, value: r => Number(r.net_to_house) },
   ], [t]);
 
-  const { sorted, sort, toggle } = useSortedRows(filtered, SORT_COLUMNS, { key: "loss", dir: "desc" });
+  const { sorted, sort, toggle } = useSortedRows(filtered, SORT_COLUMNS, { key: "priority", dir: "desc" });
 
   const toggleIn = (list, setList, value) =>
     setList(list.includes(value) ? list.filter(v => v !== value) : [...list, value]);
@@ -163,8 +180,8 @@ export default function Supervision({ s, lang }) {
 
   const chip = (active, color) => ({
     padding: "5px 11px", borderRadius: 7, fontSize: 12, cursor: "pointer",
-    border: `1px solid ${active ? alpha(color, 0.5) : C.panelBorder}`,
-    background: active ? alpha(color, 0.13) : "transparent",
+    border: `1px solid ${active ? alpha(color, 55) : C.panelBorder}`,
+    background: active ? alpha(color, 14) : "transparent",
     color: active ? color : C.inkDim, fontWeight: active ? 600 : 400,
   });
 
@@ -201,6 +218,8 @@ export default function Supervision({ s, lang }) {
         <div style={{ marginTop: 12, fontSize: 11.5, color: C.inkDim, lineHeight: 1.6, maxWidth: 940 }}>
           {t.windowNote}
           <br />{t.severityNote}
+          <br />{t.priorityNote}
+          <br />{t.recoveryNote}
         </div>
       </Panel>
 
@@ -209,7 +228,10 @@ export default function Supervision({ s, lang }) {
           <span style={{ fontSize: 11.5, color: C.inkFaint, marginRight: 2 }}>{t.whenLabel}</span>
           {WINDOWS.map(w => (
             <button key={w} onClick={() => toggleIn(windowFilter, setWindowFilter, w)}
-              style={chip(windowFilter.includes(w), w === "activo" || w === "reciente" ? C.accent : C.inkDim)}>
+              style={{ ...chip(windowFilter.includes(w), WIN_COLOR[w]),
+                       display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={{ width: 7, height: 7, borderRadius: 4, background: WIN_COLOR[w],
+                             opacity: windowFilter.includes(w) ? 1 : 0.65, flexShrink: 0 }} />
               {t.windows[w]}
               <span style={{ marginLeft: 6, opacity: 0.75 }}>{rows.filter(r => r.window_state === w).length}</span>
             </button>
@@ -218,7 +240,10 @@ export default function Supervision({ s, lang }) {
           <span style={{ fontSize: 11.5, color: C.inkFaint, marginRight: 2 }}>{t.sevLabel}</span>
           {SEVERITIES.map(sv => (
             <button key={sv} onClick={() => toggleIn(sevFilter, setSevFilter, sv)}
-              style={chip(sevFilter.includes(sv), SEV_COLOR[sv])}>
+              style={{ ...chip(sevFilter.includes(sv), SEV_COLOR[sv]),
+                       display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={{ width: 7, height: 7, borderRadius: 4, background: SEV_COLOR[sv],
+                             opacity: sevFilter.includes(sv) ? 1 : 0.65, flexShrink: 0 }} />
               {t.severities[sv]}
               <span style={{ marginLeft: 6, opacity: 0.75 }}>{rows.filter(r => r.severity === sv).length}</span>
             </button>
@@ -249,10 +274,24 @@ export default function Supervision({ s, lang }) {
                 <tbody>
                   {sorted.map(r => (
                     <tr key={r.id} style={{ borderTop: `1px solid ${C.panelBorder}` }}>
+                      <td style={{ padding: "9px 6px 9px 10px", textAlign: "left", verticalAlign: "top" }}>
+                        {/* severity x recency x how big the player is. A Leyenda
+                            who has deposited a million outranks a Campeón with
+                            the same streak, which is the whole point. */}
+                        <span style={{
+                          display: "inline-block", minWidth: 34, textAlign: "center",
+                          padding: "3px 6px", borderRadius: 6, fontSize: 11.5, fontWeight: 600,
+                          fontVariantNumeric: "tabular-nums",
+                          color: SEV_COLOR[r.severity],
+                          background: alpha(SEV_COLOR[r.severity], 14),
+                          border: `1px solid ${alpha(SEV_COLOR[r.severity], 34)}`,
+                        }}>{Number(r.priority).toFixed(1)}</span>
+                      </td>
                       <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "left" }}>
                         <div style={{ color: C.ink, display: "flex", gap: 6, alignItems: "center" }}>
                           {r.name || r.username}
                           <Badge soft color={SEV_COLOR[r.severity]}>{t.severities[r.severity]}</Badge>
+                          {r.net_up_30d && <Badge soft color={C.positive}>{t.netUp}</Badge>}
                           {r.left_after_streak && <Badge soft color={C.inkDim}>{t.gone}</Badge>}
                           {r.restricted && <Badge soft color={C.negative}>{t.restricted}</Badge>}
                         </div>
@@ -260,7 +299,7 @@ export default function Supervision({ s, lang }) {
                       </td>
                       <td style={{ padding: "9px 10px", fontSize: 12.5, color: C.inkDim, textAlign: "left" }}>{r.vip_tier}</td>
                       <td style={{ padding: "9px 10px", fontSize: 12.5, color: C.ink, whiteSpace: "nowrap", textAlign: "left" }}>
-                        <StreakBar days={r.worst_streak_days} max={r.worst_streak_days} />
+                        <StreakBar days={r.worst_streak_days} max={r.worst_streak_days} color={SEV_COLOR[r.severity]} />
                         <span style={{ marginLeft: 7, fontVariantNumeric: "tabular-nums" }}>
                           {t.daysN.replace("{n}", r.worst_streak_days)}
                         </span>
@@ -287,12 +326,22 @@ export default function Supervision({ s, lang }) {
                         )}
                       </td>
                       <td style={{ padding: "9px 10px", fontSize: 12.5, whiteSpace: "nowrap", textAlign: "left" }}>
-                        <Badge soft color={["activo", "reciente"].includes(r.window_state) ? C.accent : C.inkDim}>
+                        <Badge soft color={WIN_COLOR[r.window_state] || C.inkDim}>
                           {t.windows[r.window_state]}
                         </Badge>
                         <div style={{ fontSize: 10.5, color: C.inkFaint, marginTop: 2 }}>
-                          {t.daysAgo.replace("{n}", r.days_since_worst_streak)} · {r.worst_streak_end}
+                          {t.daysAgo.replace("{n}", r.days_since_event)} · {r.last_event}
                         </div>
+                        {/* What happened AFTER the loss. Without it a player who
+                            lost 186,850 and then won it back still read as a
+                            crisis. */}
+                        {Number(r.recovered_amount) > 0 && (
+                          <div style={{ fontSize: 10.5, color: C.positive, marginTop: 1 }}>
+                            {t.recovered
+                              .replace("{amount}", fmtDOP(r.recovered_amount))
+                              .replace("{pct}", Math.round(Number(r.recovered_share) * 100))}
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", fontVariantNumeric: "tabular-nums",
                                    color: r.tapped_out ? C.accent : C.ink }}>
