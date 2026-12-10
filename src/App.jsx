@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, TrendingUp, Users, Repeat, Crown, NotebookPen,
   SlidersHorizontal, UploadCloud, UsersRound, Handshake, ArrowUpRight,
-  Sun, Moon, Clock,
+  Sun, Moon, Clock, LifeBuoy,
 } from "lucide-react";
 import { C } from "./lib/theme";
 import { useTheme } from "./lib/useTheme";
@@ -18,6 +18,7 @@ import Overview from "./pages/Overview";
 import Acquisition from "./pages/Acquisition";
 import Funnel from "./pages/Funnel";
 import Retention from "./pages/Retention";
+import Supervision from "./pages/Supervision";
 import Vip from "./pages/Vip";
 import Segments from "./pages/Segments";
 import Optimization from "./pages/Optimization";
@@ -111,6 +112,7 @@ function Dashboard({ lang, setLang, s, theme }) {
     { id: "acquisition", label: s.nav.acquisition, icon: TrendingUp },
     { id: "funnel", label: s.nav.funnel, icon: Users },
     { id: "retention", label: s.nav.retention, icon: Repeat, flag: true },
+    { id: "supervision", label: s.nav.supervision, icon: LifeBuoy },
     { id: "vip", label: s.nav.vip, icon: Crown },
     { id: "segments", label: s.nav.segments, icon: UsersRound },
     { id: "optimization", label: s.nav.optimization, icon: NotebookPen },
@@ -191,6 +193,7 @@ function Dashboard({ lang, setLang, s, theme }) {
         {tab === "acquisition" && <Acquisition s={s} lang={lang} />}
         {tab === "funnel" && <Funnel s={s} lang={lang} />}
         {tab === "retention" && <Retention s={s} lang={lang} />}
+        {tab === "supervision" && <Supervision s={s} lang={lang} />}
         {tab === "vip" && <Vip s={s} lang={lang} />}
         {tab === "segments" && <Segments s={s} lang={lang} />}
         {tab === "optimization" && <Optimization s={s} lang={lang} />}
