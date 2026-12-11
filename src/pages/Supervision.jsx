@@ -40,6 +40,11 @@ const SEV_COLOR = { critico: "#E4022B", alto: "#F2994A", medio: "#C9A227" };
 // `window_state` is temperature, and it is literal: hot red while it is
 // happening, orange days after, BLUE once it is cooling, slate once it is
 // over. Grey for "enfriándose" read as "no data" rather than "cooling down".
+// Silence: green while they are still playing, through amber as they go quiet,
+// to slate once they have stopped. Green on this page means "not your problem
+// today", which is the opposite of every other colour here on purpose.
+const SIL_COLOR = { jugando: "#3ECB9E", dudando: "#C9A227", silencio: "#F2994A", perdido: "#7A8696" };
+
 const WIN_COLOR = { activo: "#E4022B", reciente: "#F2994A", enfriando: "#4E8FD4", tarde: "#7A8696" };
 
 const CSV_COLUMNS = [
@@ -65,6 +70,11 @@ const CSV_COLUMNS = [
   { label: "total_balance_dop", value: p => p.total_balance },
   { label: "days_since_bet", value: p => p.days_since_bet },
   { label: "days_since_login", value: p => p.days_since_login },
+  { label: "silence_state", value: p => p.silence_state },
+  { label: "last_deposit_date", value: p => p.last_deposit_date },
+  { label: "days_since_deposit", value: p => p.days_since_deposit },
+  { label: "last_withdrawal_date", value: p => p.last_withdrawal_date },
+  { label: "days_since_withdrawal", value: p => p.days_since_withdrawal },
   { label: "last_event", value: p => p.last_event },
   { label: "days_since_event", value: p => p.days_since_event },
   { label: "net_since_event_dop", value: p => p.net_since_event },
@@ -146,6 +156,14 @@ export default function Supervision({ s, lang }) {
     };
   }, [rows]);
 
+  // Display-only, so the clock is the right thing to read here: the question
+  // is how old this screen is *right now*. Nothing stored or ranked uses it.
+  const daysStale = useMemo(() => {
+    if (!totals?.dataThrough) return 0;
+    const cut = new Date(`${totals.dataThrough}T12:00:00Z`);
+    return Math.max(0, Math.round((Date.now() - cut.getTime()) / 86400000));
+  }, [totals]);
+
   const filtered = useMemo(() => {
     if (!rows) return [];
     const q = normalize(query).trim();
@@ -162,11 +180,8 @@ export default function Supervision({ s, lang }) {
     { key: "tier", kind: "text", align: "left", label: () => t.cols.tier, value: r => r.vip_tier },
     { key: "streak", align: "left", label: () => t.cols.streak, value: r => r.worst_streak_days },
     { key: "loss", label: () => t.cols.loss, value: r => Number(r.worst_streak_loss) },
-    { key: "perDay", label: () => t.cols.perDay, value: r => Number(r.worst_streak_loss_per_day) },
-    { key: "worstDay", label: () => t.cols.worstDay, value: r => Number(r.worst_day_loss) },
     { key: "when", align: "left", label: () => t.cols.when, value: r => -Number(r.days_since_event) },
-    { key: "balance", label: () => t.cols.balance, value: r => Number(r.total_balance) },
-    { key: "login", label: () => t.cols.lastLogin, value: r => -Number(r.days_since_login) },
+    { key: "money", align: "left", label: () => t.cols.money, value: r => -Number(r.days_since_login) },
     { key: "net", label: () => t.cols.netToHouse, value: r => Number(r.net_to_house) },
   ], [t]);
 
@@ -188,6 +203,26 @@ export default function Supervision({ s, lang }) {
   return (
     <div>
       <SectionHeading title={t.title} subtitle={t.subtitle} />
+
+      {/* EVERY figure on this page is anchored to `data_through`, never to the
+          clock, so the list does not drift between imports — that part was
+          already right. What was missing is that the reader cannot tell. The
+          reports land Mondays, so by Friday this screen is four days behind
+          and a player can have deposited, played and withdrawn in the gap
+          without anything here moving. A footnote is invisible to exactly the
+          person about to call somebody, so it is a banner. */}
+      {totals.dataThrough && (
+        <div style={{
+          marginBottom: 14, padding: "10px 14px", borderRadius: 10,
+          border: `1px solid ${alpha(daysStale >= 3 ? C.warn : C.inkFaint, 38)}`,
+          background: alpha(daysStale >= 3 ? C.warn : C.inkFaint, 10),
+          fontSize: 12.5, color: C.ink, lineHeight: 1.55,
+        }}>
+          <strong>{t.asOf.replace("{d}", totals.dataThrough)}</strong>
+          {daysStale > 0 && <> · {t.staleDays.replace("{n}", daysStale)}</>}
+          <div style={{ color: C.inkDim, fontSize: 11.5, marginTop: 2 }}>{t.staleNote}</div>
+        </div>
+      )}
 
       {/* The three numbers that decide whether anyone opens this page today. */}
       <Panel style={{ marginBottom: 14 }}>
@@ -265,7 +300,7 @@ export default function Supervision({ s, lang }) {
           ? <EmptyState s={s} />
           : (
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 940 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1100 }}>
                 <thead>
                   <SortHeader columns={SORT_COLUMNS} sort={sort} toggle={toggle} s={s} lang={lang}
                     th={{ padding: "9px 10px", fontSize: 11.5, color: C.inkDim, fontWeight: 500,
@@ -301,27 +336,31 @@ export default function Supervision({ s, lang }) {
                       <td style={{ padding: "9px 10px", fontSize: 12.5, color: C.ink, whiteSpace: "nowrap", textAlign: "left" }}>
                         <StreakBar days={r.worst_streak_days} max={r.worst_streak_days} color={SEV_COLOR[r.severity]} />
                         <span style={{ marginLeft: 7, fontVariantNumeric: "tabular-nums" }}>
-                          {t.daysN.replace("{n}", r.worst_streak_days)}
+                          {t.losingDays.replace("{n}", r.worst_streak_days)}
                         </span>
-                        {r.worst_streak_span_days > r.worst_streak_days && (
+                        {/* "15 d" on its own read as "15 days since something".
+                            It is 15 days ON WHICH HE BET AND LOST, between two
+                            dates, and both halves have to be on screen. */}
+                        <div style={{ fontSize: 10.5, color: C.inkFaint }}>
+                          {r.worst_streak_start} → {r.worst_streak_end}
+                          {r.worst_streak_span_days > r.worst_streak_days
+                            && ` · ${t.inSpan.replace("{n}", r.worst_streak_span_days)}`}
+                        </div>
+                        {r.worst_streak_loss_per_day != null && (
                           <div style={{ fontSize: 10.5, color: C.inkFaint }}>
-                            {t.inSpan.replace("{n}", r.worst_streak_span_days)}
+                            {fmtDOP(r.worst_streak_loss_per_day)}{t.perDaySuffix}
                           </div>
                         )}
                       </td>
-                      <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", color: C.accent, fontVariantNumeric: "tabular-nums" }}>
+                      <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", color: C.accent,
+                                   fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", minWidth: 150 }}>
                         {fmtDOP(r.worst_streak_loss)}
-                      </td>
-                      <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", color: C.inkDim, fontVariantNumeric: "tabular-nums" }}>
-                        {r.worst_streak_loss_per_day == null ? "—" : fmtDOP(r.worst_streak_loss_per_day)}
-                      </td>
-                      <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", fontVariantNumeric: "tabular-nums",
-                                   color: Number(r.worst_day_loss) >= 100000 ? C.accent : C.inkDim,
-                                   fontWeight: Number(r.worst_day_loss) >= 100000 ? 600 : 400 }}>
-                        {Number(r.worst_day_loss) > 0 ? fmtDOP(r.worst_day_loss) : "—"}
-                        {r.worst_day && (
-                          <div style={{ fontSize: 10.5, color: C.inkFaint }}>
-                            {t.daysAgo.replace("{n}", r.days_since_worst_day)}
+                        {Number(r.worst_day_loss) > 0 && (
+                          <div style={{ fontSize: 10.5, fontWeight: 400,
+                                        color: Number(r.worst_day_loss) >= 100000 ? C.accent : C.inkFaint }}>
+                            {t.worstDayInline
+                              .replace("{amount}", fmtDOP(r.worst_day_loss))
+                              .replace("{n}", r.days_since_worst_day)}
                           </div>
                         )}
                       </td>
@@ -343,18 +382,32 @@ export default function Supervision({ s, lang }) {
                           </div>
                         )}
                       </td>
-                      <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", fontVariantNumeric: "tabular-nums",
-                                   color: r.tapped_out ? C.accent : C.ink }}>
-                        {fmtDOP(r.total_balance)}
-                        {r.tapped_out && <div style={{ fontSize: 10.5, color: C.accent }}>{t.tappedOut}</div>}
-                      </td>
-                      <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", color: C.inkDim, fontVariantNumeric: "tabular-nums" }}>
-                        {t.daysN.replace("{n}", r.days_since_login ?? "—")}
+                      {/* Losing is only half the story: a player still putting
+                          money in is not leaving, whatever his streak. El Pibe
+                          deposited, withdrew and played two days before the
+                          cut-off and outranked a player who had been silent for
+                          five. The dates are what tell them apart. */}
+                      <td style={{ padding: "9px 10px", fontSize: 12, textAlign: "left", whiteSpace: "nowrap" }}>
+                        <Badge soft color={SIL_COLOR[r.silence_state]}>{t.silence[r.silence_state]}</Badge>
+                        <div style={{ fontSize: 10.5, color: C.inkFaint, marginTop: 2 }}>
+                          {t.lastDep}: {r.last_deposit_date
+                            ? `${r.last_deposit_date} · ${t.daysAgo.replace("{n}", r.days_since_deposit)}`
+                            : t.never}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: C.inkFaint }}>
+                          {t.lastWd}: {r.last_withdrawal_date
+                            ? `${r.last_withdrawal_date} · ${t.daysAgo.replace("{n}", r.days_since_withdrawal)}`
+                            : t.never}
+                        </div>
+                        <div style={{ fontSize: 10.5, marginTop: 1,
+                                      color: r.tapped_out ? C.accent : C.inkDim }}>
+                          {t.cols.balance}: {fmtDOP(r.total_balance)}
+                          {r.tapped_out && ` · ${t.tappedOut}`}
+                        </div>
                       </td>
                       <td style={{ padding: "9px 10px", fontSize: 12.5, textAlign: "right", fontVariantNumeric: "tabular-nums",
                                    color: Number(r.net_to_house) > 0 ? C.ink : C.negative }}>
                         {fmtDOP(r.net_to_house)}
-                        {r.never_withdrew && <div style={{ fontSize: 10.5, color: C.inkFaint }}>{t.neverWithdrew}</div>}
                       </td>
                       <td style={{ padding: "9px 10px", textAlign: "right" }}>
                         <RestrictButton player={r} s={s} lang={lang} />
@@ -370,7 +423,7 @@ export default function Supervision({ s, lang }) {
       <div style={{ marginTop: 10, fontSize: 11, color: C.inkFaint, lineHeight: 1.6, maxWidth: 940 }}>
         {t.footnoteBets}
         <br />{t.footnoteDeposits}
-        {totals.dataThrough && <><br />{t.footnoteThrough.replace("{d}", totals.dataThrough)}</>}
+        <br />{t.footnoteAnchor}
       </div>
     </div>
   );
