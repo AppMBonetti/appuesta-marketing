@@ -227,6 +227,16 @@ base as (
          coalesce(v.bets_30d, 0)  as bets_30d,
          ((select d from anchor) - v.ultimo_dia_apostado)::int as days_since_bet,
          pl.days_since_login, pl.days_since_deposit,
+         -- Losing is only half the story. A player still putting money in is
+         -- not leaving, whatever his streak: Elpibe0734 deposited, withdrew and
+         -- played two days before the cut-off and outranked AGENTEX, who had
+         -- been silent for five. These dates are what tell them apart, and the
+         -- player report carries them per player, unlike the deposit amounts.
+         public.local_day(pl.last_deposit_date) as last_deposit_date,
+         public.local_day(w.last_withdrawal_date) as last_withdrawal_date,
+         ((select d from anchor) - public.local_day(w.last_withdrawal_date))::int
+           as days_since_withdrawal,
+         public.local_day(pl.last_login_at) as last_login_date,
          pl.cash_balance, pl.bonus_balance, pl.total_balance,
          pl.deposits, pl.deposit_count,
          -- Day-level withdrawals do not exist either, so "has not taken
@@ -234,7 +244,6 @@ base as (
          coalesce(w.total_withdrawal_amount, 0) as withdrawals,
          coalesce(w.total_withdrawal_count, 0)  as withdrawal_count,
          (coalesce(w.total_withdrawal_count, 0) = 0) as never_withdrew,
-         public.local_day(w.last_withdrawal_date) as last_withdrawal_date,
          -- What the house is up on this player, all time. Several `critico`
          -- rows are players the house is DOWN on; the column sits beside the
          -- loss so nobody sends them a consolation bonus.
@@ -264,6 +273,15 @@ scored as (
            when b.days_since_event <= 21   then 'enfriando'
            else                                 'tarde'
          end as window_state,
+         -- Still playing is not leaving. 0-1 days quiet and they are simply
+         -- here; 4-10 is the dangerous middle, where they have lost and gone
+         -- quiet but not yet left; past 11 they have mostly decided.
+         case
+           when coalesce(b.days_since_login, 99) <= 1  then 'jugando'
+           when coalesce(b.days_since_login, 99) <= 3  then 'dudando'
+           when coalesce(b.days_since_login, 99) <= 10 then 'silencio'
+           else                                             'perdido'
+         end as silence_state,
          -- The AGENTEX shape: the loss happened and they never came back.
          (b.last_event is not null
           and coalesce(b.days_since_login, 999) >= 7
@@ -295,8 +313,10 @@ select s.*,
          * (case s.window_state when 'activo' then 1.0 when 'reciente' then 0.9
                                 when 'enfriando' then 0.5 else 0.25 end)
          * (1 + ln(1 + greatest(coalesce(s.deposits, 0), 0) / 50000.0))
+         * (case s.silence_state when 'jugando' then 0.40 when 'dudando' then 0.75
+                                 when 'silencio' then 1.00 else 0.55 end)
        , 3) as priority
 from scored s;
 
 comment on view public.player_loss_watch is
-  'Jugadores perdiendo de forma sostenida. Severidad por monto primero (un dia de -100K neto es critico por si solo) y limitada a medio si el jugador va neto arriba en 30 dias. priority ordena por severidad x recencia x tamano del jugador. Rachas, dias y perdidas salen de apuestas (fecha real); el lado de depositos es de por vida, porque el reporte de pagos no trae dias.';
+  'Jugadores perdiendo de forma sostenida y en riesgo de irse. Severidad por monto primero (un dia de -100K neto es critico por si solo) y limitada a medio si el jugador va neto arriba en 30 dias. priority ordena por severidad x recencia x tamano del jugador. priority = severidad x recencia de la perdida x tamano del jugador x silencio: quien entro el dia del corte no se esta yendo. Todo esta anclado a data_through, nunca al reloj: la pantalla no cambia entre importaciones.';
