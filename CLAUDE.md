@@ -1208,3 +1208,72 @@ did not bite on the first attempt and the fixtures were wrong, not the
 mutations — one fixture had the two FTD denominators equal, and
 `JSON.stringify(Infinity)` is `"null"`, so a division by zero passed as a
 refusal. Both are fixed; a verify script that cannot fail is worth nothing.
+
+## Supervisión requerida: perder no es irse, y la pantalla tiene que distinguirlo
+
+AGENTEX, GOAT, perdió 15 días seguidos entre el 13 y el 27 de noviembre — DOP
+1,146,222 — vació su saldo a 159 pesos y se autoexcluyó. El import del lunes 23
+ya traía 10 días de racha y 871,406 perdidos: **nueve días antes de que se
+fuera**. Cada cifra estaba en `bets` y ninguna pantalla las juntaba, porque
+todas preguntan qué nos dio un jugador y ninguna qué le está pasando.
+
+`player_loss_watch` es esa pantalla. Lo que costó llegar a algo que sirva:
+
+- **Sale de apuestas, no de depósitos, y no es preferencia.** El reporte de
+  pagos es un agregado por jugador por período sin fechas dentro, y
+  `payment_transactions` tiene 0 filas. `bets` trae `bet_date` real.
+- **La racha actual sola no sirve: un día bueno la reinicia.** AGENTEX ganó el
+  28 de noviembre, así que al 6 de diciembre su racha *actual* leía 3 días y
+  58,947 contra los 15 días y 1,146,222 reales. Se usa la **peor** racha de la
+  ventana. Una alarma que un martes con suerte apaga no es una alarma.
+- **Monto antes que días.** El primer corte exigía 5 días para ser crítico, lo
+  que igualaba a MTMS (706,757 en 5 días) con AGENTEX (1,146,222 en 15) y
+  archivaba un día de −127,399 como "medio". Un solo día de −100K neto es
+  crítico por sí solo: son 14 jugadores en 30 días, lista chica y de señal alta.
+- **Una racha ya recuperada no es una crisis.** `tirimbolo` perdió 186,850 en
+  tres días, los ganó de vuelta, va arriba 183,058 en el mes y la casa pierde
+  202,434 con él de por vida — y salía como crítico. `net_since_event` suma los
+  días posteriores al evento; quien va neto arriba en 30 días queda limitado a
+  medio.
+- **Seguir jugando es la señal más fuerte de que no se va.** Elpibe0734 depositó,
+  retiró y jugó dos días antes del corte y pesaba lo mismo que AGENTEX, que
+  llevaba cinco en silencio. `silence_state` (jugando / dudando / silencio /
+  perdido) multiplica la prioridad por 0.40 / 0.75 / 1.00 / 0.55. lilrich0408
+  cayó de 12.4 a 5.0 con eso, y es correcto: entró el día del corte.
+- **La ventana para actuar son diez días.** De los jugadores cuyo peor evento
+  fue hace 0–3 días, ninguno había dejado de entrar; a 4–10 días, 2 de 27; a
+  11–21 días, **8 de 21**. Después de 21 días la severidad baja un nivel.
+- **`priority` = severidad × recencia × tamaño × silencio**, con el tamaño en
+  logaritmo de los depósitos de por vida para que un depositante de 3.6M no
+  aplaste la lista. Ordenar por pérdida sola ponía un Campeón de 100,000 encima
+  de un Leyenda de 1,092,080.
+- **El `neto a la casa` va al lado a propósito.** Varios críticos son jugadores
+  con los que la casa está abajo; mandarles un bono de consuelo sería el error
+  contrario al que la pantalla evita.
+
+### Lo que una pantalla anclada todavía tiene que decir
+
+Todo aquí sale de `data_through`, nunca del reloj — comprobado, ni
+`player_loss_watch` ni `player_lifecycle` mencionan `current_date` o `now()`.
+La lista no se mueve entre importaciones, que es justo lo que Marcos pedía.
+
+**Pero estar anclado no basta si el lector no puede saberlo.** Los reportes
+llegan los lunes, así que para el viernes la pantalla va cuatro días atrás y un
+jugador pudo haber depositado, jugado y retirado en el hueco sin que nada se
+moviera. Eso fue exactamente lo que pasó: El Pibe apareció como prioridad alta
+habiendo jugado "ayer", porque ese ayer no está en la base. El aviso es una
+**banda visible arriba** con la fecha del corte y cuántos días lleva, no una
+nota al pie — la misma lección que la semana que cruza mes.
+
+Esa banda es el único sitio de la pantalla que lee el reloj, y es correcto:
+mide cuán vieja es la pantalla *ahora*. Lo que se ordena y lo que se guarda
+nunca lo toca.
+
+### Y dos trampas de presentación
+
+- **`alpha(color, pct)` toma porcentaje, no fracción.** Pasarle `0.14` pinta
+  0.14% — casi transparente. Siete llamadas así dejaron insignias, chips y
+  barras descoloridos y la pantalla parecía rota sin que nada fallara.
+- **"15 d" no quiere decir nada por sí solo.** ¿Quince días desde qué? Son
+  quince días *en los que apostó y perdió*, entre dos fechas, y las dos mitades
+  tienen que estar en pantalla.
