@@ -41,9 +41,15 @@ export const STRINGS = {
       footnoteAnchor: "Todo está anclado al último reporte cargado, nunca al reloj: entre una importación y la siguiente esta lista no cambia sola.",
       cols: {
         priority: "Prio.", player: "Jugador", tier: "Nivel", streak: "Racha",
+<<<<<<< HEAD
         loss: "Perdió", perDay: "Por día", worstDay: "Peor día",
         when: "Última pérdida",
         money: "Movimiento", balance: "Saldo", netToHouse: "Neto casa",
+=======
+        loss: "Perdió en la racha", perDay: "Por día", worstDay: "Peor día",
+        when: "Última pérdida",
+        balance: "Saldo", lastLogin: "Sin entrar", netToHouse: "Neto a la casa",
+>>>>>>> 8cd392e9540223ffb7a18e7384e251b6efcae36b
       },
       recovered: "recuperó {amount} ({pct}%)",
       netUp: "Va ganando",
@@ -712,9 +718,15 @@ export const STRINGS = {
       footnoteAnchor: "Everything is anchored to the last report loaded, never to the clock: between one import and the next this list does not change on its own.",
       cols: {
         priority: "Prio.", player: "Player", tier: "Tier", streak: "Streak",
+<<<<<<< HEAD
         loss: "Lost", perDay: "Per day", worstDay: "Worst day",
         when: "Last loss",
         money: "Money moves", balance: "Balance", netToHouse: "Net to house",
+=======
+        loss: "Lost in streak", perDay: "Per day", worstDay: "Worst day",
+        when: "Last loss",
+        balance: "Balance", lastLogin: "Not seen", netToHouse: "Net to house",
+>>>>>>> 8cd392e9540223ffb7a18e7384e251b6efcae36b
       },
       recovered: "won back {amount} ({pct}%)",
       netUp: "Net up",
