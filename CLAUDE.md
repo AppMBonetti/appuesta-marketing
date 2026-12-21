@@ -1308,6 +1308,12 @@ y cuenta los **perdidos**: los del mes pasado que no volvieron.
   una campaña de recuperación: 27 en diciembre contra 9 en noviembre. De los
   305 perdidos tras noviembre, 23 volvieron en diciembre (7.5%); de los 62
   perdidos tras septiembre, 8 volvieron (12.9%).
+- **Y se abre.** Un conteo que nadie puede abrir es un conteo sobre el que
+  nadie actúa, así que `reactivated_players(mes)` los nombra. De los 27 de
+  diciembre, **23 estuvieron fuera un mes y 4 dos o más**; entre todos
+  depositaron DOP 140,555, el mayor 50,000, y uno es VIP. El tiempo fuera va al
+  lado del nombre porque decide el mensaje: alguien que vuelve tras un mes
+  callado es otra conversación que alguien que vuelve tras tres.
 - **Un mes incompleto es un piso, no un veredicto.** Diciembre lee 56.2% con
   once días sin cargar. El titular separa "último mes cerrado" (noviembre,
   52.0%, bajo meta) de "mes en curso", y la tabla marca el mes parcial con la

@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabaseClient";
 import { C, alpha } from "../lib/theme";
 import { Panel, Spinner } from "../components/ui";
 import { formatMonth } from "../lib/period";
+import ReactivatedDrill from "./ReactivatedDrill";
 
 /**
  * Retention as a number with a goal attached to it.
@@ -47,6 +48,7 @@ function GoalBar({ value, goal }) {
 export default function RetentionHeadline({ s, lang }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
+  const [drill, setDrill] = useState(null);
   const t = s.retHead;
 
   useEffect(() => {
@@ -86,10 +88,14 @@ export default function RetentionHeadline({ s, lang }) {
   if (!view?.current) return null;
 
   const { current, lastClosed, avg3, last3, goal, change } = view;
-  const tile = (label, value, sub, color, bar) => (
-    <div style={{ minWidth: 180 }}>
+  const tile = (label, value, sub, color, bar, onClick) => (
+    <div onClick={onClick}
+      style={{ minWidth: 180, cursor: onClick ? "pointer" : "default" }}
+      title={onClick ? t.drill.open : undefined}>
       <div style={{ fontSize: 10.5, color: C.inkDim, letterSpacing: 0.4, textTransform: "uppercase" }}>{label}</div>
-      <div style={{ fontSize: 28, fontWeight: 600, color, lineHeight: 1.2 }}>{value}</div>
+      <div style={{ fontSize: 28, fontWeight: 600, color, lineHeight: 1.2,
+                    textDecoration: onClick ? "underline" : "none",
+                    textDecorationStyle: "dotted", textUnderlineOffset: 4 }}>{value}</div>
       <div style={{ fontSize: 11.5, color: C.inkDim }}>{sub}</div>
       {bar}
     </div>
@@ -127,7 +133,9 @@ export default function RetentionHeadline({ s, lang }) {
             t.reactivated,
             String(current.reactivados),
             t.reactivatedSub.replace("{month}", titleMonth(current.month_start, lang)),
-            C.positive
+            C.positive,
+            null,
+            Number(current.reactivados) > 0 ? () => setDrill(current.month_start) : undefined
           )}
         </div>
         <div style={{ marginTop: 12, fontSize: 11.5, color: C.inkDim, lineHeight: 1.6, maxWidth: 940 }}>
@@ -169,7 +177,13 @@ export default function RetentionHeadline({ s, lang }) {
                     </td>
                     <td style={{ ...td, color: C.inkDim }}>{r.base_anterior || "—"}</td>
                     <td style={{ ...td, color: C.ink }}>{r.retenidos || "—"}</td>
-                    <td style={{ ...td, color: Number(r.reactivados) > 0 ? C.positive : C.inkFaint }}>
+                    <td
+                      onClick={Number(r.reactivados) > 0 ? () => setDrill(r.month_start) : undefined}
+                      title={Number(r.reactivados) > 0 ? t.drill.open : undefined}
+                      style={{ ...td, color: Number(r.reactivados) > 0 ? C.positive : C.inkFaint,
+                               cursor: Number(r.reactivados) > 0 ? "pointer" : "default",
+                               textDecoration: Number(r.reactivados) > 0 ? "underline" : "none",
+                               textDecorationStyle: "dotted", textUnderlineOffset: 3 }}>
                       {r.reactivados || "—"}
                     </td>
                     <td style={{ ...td, color: C.inkDim }}>{r.nuevos || "—"}</td>
@@ -194,9 +208,11 @@ export default function RetentionHeadline({ s, lang }) {
           </table>
         </div>
         <div style={{ marginTop: 10, fontSize: 11, color: C.inkFaint, lineHeight: 1.6, maxWidth: 940 }}>
-          {t.tableNote}
+          {t.tableNote} {t.drill.hint}
         </div>
       </Panel>
+
+      <ReactivatedDrill month={drill} onClose={() => setDrill(null)} s={s} lang={lang} />
     </>
   );
 }
