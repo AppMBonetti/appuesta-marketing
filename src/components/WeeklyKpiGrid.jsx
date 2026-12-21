@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { C } from "../lib/theme";
 import { weekRangeLabel, previousWeek, weekMonthSplit, formatMonth } from "../lib/period";
 import { WEEKLY_KPI_GROUPS, wowChange } from "../lib/metrics";
-import { fmtMoney } from "../lib/currency";
+import { fmtMoney, fromDisplayAmount, editableAmount, currencyCode } from "../lib/currency";
 import { Spinner } from "./ui";
 import PlayerDrill, { DRILLABLE } from "./PlayerDrill";
 
@@ -40,6 +40,10 @@ function deltaStyle(change, better) {
 export default function WeeklyKpiGrid({ s, lang, weeks, rowsByWeek, onEditSpend, savingWeek }) {
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState("");
+  // What the box was prefilled with, so an untouched box writes nothing. The
+  // prefill is the displayed figure rounded to cents, and rounding it back to
+  // pesos would move the stored value by a few centavos on every open.
+  const [draft0, setDraft0] = useState("");
   const [drill, setDrill] = useState(null);
 
   const labelCell = {
@@ -52,13 +56,28 @@ export default function WeeklyKpiGrid({ s, lang, weeks, rowsByWeek, onEditSpend,
     textAlign: "right", whiteSpace: "nowrap",
   };
 
+  function startEdit(week, current) {
+    const prefill = editableAmount(current);
+    setEditing(week);
+    setDraft(prefill);
+    setDraft0(prefill);
+  }
+
+  /**
+   * The box takes the figure in whatever currency the dashboard is showing and
+   * `weekly_spend.spend_dop` stores pesos, so the typed number is converted
+   * back before it is written. It used to go straight through: with the view
+   * in USD, typing 500 stored DOP 500, which reads as USD 8.
+   */
   function commitSpend(week) {
     const raw = draft.trim();
     setEditing(null);
-    if (raw === "") return;
-    const value = Number(raw.replace(/[^0-9.-]/g, ""));
-    if (!Number.isFinite(value)) return;
-    onEditSpend(week, value);
+    if (raw === "" || raw === draft0) return;
+    const typed = Number(raw.replace(/[^0-9.-]/g, ""));
+    if (!Number.isFinite(typed)) return;
+    const dop = fromDisplayAmount(typed);
+    if (dop == null) return;
+    onEditSpend(week, Math.round(dop * 100) / 100);
   }
 
   return (
@@ -129,7 +148,7 @@ export default function WeeklyKpiGrid({ s, lang, weeks, rowsByWeek, onEditSpend,
                       <td
                         key={`${week}-${row.key}-v`}
                         onClick={
-                          row.editable ? () => { setEditing(week); setDraft(current == null ? "" : String(current)); }
+                          row.editable ? () => startEdit(week, current)
                           : drillable ? () => setDrill({ metric: row.key, week })
                           : undefined
                         }
@@ -146,18 +165,23 @@ export default function WeeklyKpiGrid({ s, lang, weeks, rowsByWeek, onEditSpend,
                         }}
                       >
                         {isEditing ? (
-                          <input
-                            autoFocus
-                            type="number"
-                            value={draft}
-                            onChange={e => setDraft(e.target.value)}
-                            onBlur={() => commitSpend(week)}
-                            onKeyDown={e => {
-                              if (e.key === "Enter") commitSpend(week);
-                              if (e.key === "Escape") setEditing(null);
-                            }}
-                            style={{ width: 92, background: C.inset, border: `1px solid ${C.accent}`, borderRadius: 6, color: C.ink, padding: "4px 6px", fontSize: 12.5, textAlign: "right" }}
-                          />
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                            {/* The box takes the currency on screen, so it says
+                                which one rather than leaving it to be guessed. */}
+                            <span style={{ fontSize: 10.5, color: C.inkDim }}>{currencyCode()}</span>
+                            <input
+                              autoFocus
+                              type="number"
+                              value={draft}
+                              onChange={e => setDraft(e.target.value)}
+                              onBlur={() => commitSpend(week)}
+                              onKeyDown={e => {
+                                if (e.key === "Enter") commitSpend(week);
+                                if (e.key === "Escape") setEditing(null);
+                              }}
+                              style={{ width: 92, background: C.inset, border: `1px solid ${C.accent}`, borderRadius: 6, color: C.ink, padding: "4px 6px", fontSize: 12.5, textAlign: "right" }}
+                            />
+                          </span>
                         ) : savingWeek === week && row.editable ? (
                           <Spinner />
                         ) : (

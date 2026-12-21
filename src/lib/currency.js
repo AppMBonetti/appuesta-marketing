@@ -10,6 +10,17 @@ const state = {
   rateSource: null,
 };
 
+/**
+ * Sets the rate directly, for `scripts/verify-currency-roundtrip.mjs`. The
+ * real path is `loadFxRate`, which needs Supabase and the network; the build
+ * check needs neither, only a known rate and the two conversions around it.
+ */
+export function __setRateForTests(dopPerUsd) {
+  state.dopPerUsd = dopPerUsd;
+  state.rateDate = dopPerUsd == null ? null : "test";
+  state.rateSource = dopPerUsd == null ? null : "test";
+}
+
 export function getCurrencyState() {
   return { ...state };
 }
@@ -87,6 +98,36 @@ export function toDisplayAmount(dopAmount) {
   if (!Number.isFinite(n)) return null;
   if (state.currency === "USD" && state.dopPerUsd) return n / state.dopPerUsd;
   return n;
+}
+
+/**
+ * Converts an amount typed in the ACTIVE currency back into stored DOP.
+ *
+ * The mirror of `toDisplayAmount`, and it has to stay one: every money column
+ * in the database is DOP, so a figure entered while the dashboard reads USD
+ * has to be multiplied back before it is written. Without this the input box
+ * took "500" meaning five hundred dollars and stored five hundred pesos.
+ *
+ * It uses the same `state.dopPerUsd` guard as the display side, so when no
+ * rate is known the screen says DOP and this writes DOP — the two cannot
+ * disagree about which currency the number is in.
+ */
+export function fromDisplayAmount(amount) {
+  if (amount == null || amount === "") return null;
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return null;
+  if (state.currency === "USD" && state.dopPerUsd) return n * state.dopPerUsd;
+  return n;
+}
+
+/**
+ * The value to put in an edit box for a stored DOP amount: the same number the
+ * cell is showing, so opening the box never changes what it says.
+ */
+export function editableAmount(dopAmount) {
+  const value = toDisplayAmount(dopAmount);
+  if (value == null) return "";
+  return String(currencyCode() === "USD" ? Math.round(value * 100) / 100 : Math.round(value * 100) / 100);
 }
 
 export function currencyCode() {
