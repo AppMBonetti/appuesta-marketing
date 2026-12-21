@@ -20,6 +20,14 @@ import ReactivatedDrill from "./ReactivatedDrill";
  * The reactivated column is the one nobody could see before, and it is the one
  * a win-back campaign actually moves: 27 players in December against 9 in
  * November.
+ *
+ * The two rightmost columns exist because the headline and the cohort grid
+ * below it read as contradicting each other. November says 52.0% and the
+ * October cohort says 48% at month +1 — same numerator, different denominator.
+ * The monthly base is everyone who deposited last month; the cohort is only
+ * the players who STARTED last month. Splitting it shows why they differ and
+ * what each month is really made of: 48.1% of the 505 who were new in October
+ * came back, against 66.7% of the 132 who were already here.
  */
 const pct = n => (n == null ? "—" : `${Number(n).toFixed(1)}%`);
 const titleMonth = (iso, lang) => {
@@ -104,6 +112,26 @@ export default function RetentionHeadline({ s, lang }) {
   const th = { padding: "8px 10px", fontSize: 11, color: C.inkDim, fontWeight: 500, whiteSpace: "nowrap" };
   const td = { padding: "8px 10px", fontSize: 12.5, textAlign: "right", fontVariantNumeric: "tabular-nums" };
 
+  /**
+   * Half of the base, as a rate with its denominator under it.
+   *
+   * September's veteran half is 4 players and 0 of them came back. Printing a
+   * bare "0.0%" beside November's 66.7% invites the reader to compare them,
+   * so the count that the rate was taken over is always on screen.
+   */
+  const split = (value, base, extra) => (
+    <td style={{ ...td, ...extra, color: value == null ? C.inkFaint : C.ink }}>
+      {value == null ? "—" : (
+        <>
+          {pct(value)}
+          <div style={{ fontSize: 10.5, color: C.inkFaint, fontWeight: 400 }}>
+            {t.ofN.replace("{n}", base)}
+          </div>
+        </>
+      )}
+    </td>
+  );
+
   return (
     <>
       <Panel style={{ marginBottom: 14 }}>
@@ -149,7 +177,7 @@ export default function RetentionHeadline({ s, lang }) {
 
       <Panel style={{ marginBottom: 18 }}>
         <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 980 }}>
             <thead>
               <tr>
                 <th style={{ ...th, textAlign: "left" }}>{t.cols.month}</th>
@@ -160,6 +188,9 @@ export default function RetentionHeadline({ s, lang }) {
                 <th style={{ ...th, textAlign: "right" }}>{t.cols.lost}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t.cols.retention}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t.cols.vsGoal}</th>
+                <th style={{ ...th, textAlign: "right", borderLeft: `1px solid ${C.panelBorder}` }}
+                    title={t.splitNewTip}>{t.cols.retNew}</th>
+                <th style={{ ...th, textAlign: "right" }} title={t.splitOldTip}>{t.cols.retOld}</th>
               </tr>
             </thead>
             <tbody>
@@ -201,6 +232,9 @@ export default function RetentionHeadline({ s, lang }) {
                       {r.vs_goal == null ? "—"
                         : `${Number(r.vs_goal) > 0 ? "+" : ""}${Number(r.vs_goal).toFixed(1)}`}
                     </td>
+                    {split(r.retention_nuevos_pct, r.base_nuevos,
+                           { borderLeft: `1px solid ${C.panelBorder}` })}
+                    {split(r.retention_veteranos_pct, r.base_veteranos)}
                   </tr>
                 );
               })}
@@ -209,6 +243,7 @@ export default function RetentionHeadline({ s, lang }) {
         </div>
         <div style={{ marginTop: 10, fontSize: 11, color: C.inkFaint, lineHeight: 1.6, maxWidth: 940 }}>
           {t.tableNote} {t.drill.hint}
+          <div style={{ marginTop: 6 }}>{t.splitNote}</div>
         </div>
       </Panel>
 
