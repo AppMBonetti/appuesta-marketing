@@ -1339,3 +1339,32 @@ la cohorte misma — la base — así que no se dibuja como porcentaje: la colum
   una regla distinta.
 - El grid mensual es el estado por defecto. El de período existe pero es
   demasiado granular para ser lo primero que se ve.
+
+### Las capturas dejaron de ser semanales, y "la captura anterior" dejó de servir
+
+`player_stage_moves` compara a cada jugador contra **su propia captura
+anterior**, que era correcto mientras las capturas caían los lunes. Ya no: la
+del 16 de diciembre es un miércoles, porque los reportes empezaron a llegar dos
+veces por semana. La comparación más nueva pasó a ser 16 → 20 de diciembre —
+cuatro días — y la pantalla la seguía ofreciendo como una semana.
+
+Cuatro días no tienen nada de malo; lo que estaba mal era no poder pedir otra
+cosa. `stage_moves_between(desde, hasta)` toma los dos extremos:
+
+| rango | movimientos | suben | bajan |
+|---|---|---|---|
+| 16 → 20 dic (adyacente) | 182 | 61 | 121 |
+| **13 → 20 dic (semana real)** | **336** | 111 | 225 |
+| 06 → 20 dic (dos semanas) | 472 | 133 | 339 |
+
+- **El valor inicial es la semana**, no la captura adyacente: la más nueva
+  contra la última que esté al menos siete días atrás. El span en días va al
+  lado y se pinta en ámbar cuando no son siete, porque "182 movimientos" sin
+  saber sobre cuántos días no significa nada.
+- La etapa sale de las dos capturas; **todo lo demás es el jugador como está
+  hoy**, porque decidir qué hacer con un movimiento necesita lo que el jugador
+  tiene ahora, no lo que tenía en el corte.
+- La pestaña se llamaba "Movimiento semanal". Ya no lo es.
+- `EXECUTE` revocado de `public` y `anon`, concedido a `authenticated` — una
+  función nueva se concede a `public` por defecto y eso llega a `anon` por el
+  esquema REST.

@@ -210,6 +210,11 @@ export default function Segments({ s, lang }) {
   // drop the oldest weeks. One week at a time is both smaller and the question
   // actually being asked.
   const [moveWeek, setMoveWeek] = useState(null);
+  // Both ends of the comparison, not just the newer one. Captures stopped
+  // being weekly when the reports started arriving twice a week: the newest
+  // adjacent pair is 16 -> 20 December, four days, and there was no way to ask
+  // for the actual week.
+  const [moveFrom, setMoveFrom] = useState(null);
   // "players" is the list this screen is opened for; "moves" is the history.
   const [tab, setTab] = useState("players");
   // Which earlier import the stage counts are read against. Changes the number
@@ -315,19 +320,18 @@ export default function Segments({ s, lang }) {
 
   // Movers for one capture at a time, refetched when the week changes.
   useEffect(() => {
-    if (!moveWeek) return undefined;
+    if (!moveWeek || !moveFrom) return undefined;
     let active = true;
     (async () => {
       const { data, error: err } = await supabase
-        .from("player_stage_moves").select("*")
-        .eq("captured_on", moveWeek)
+        .rpc("stage_moves_between", { p_from: moveFrom, p_to: moveWeek })
         .order("deposits", { ascending: false });
       if (!active) return;
       if (err) { setError(err.message); return; }
       setMoves(data || []);
     })();
     return () => { active = false; };
-  }, [moveWeek]);
+  }, [moveWeek, moveFrom]);
 
   const tiers = useMemo(
     () => [...new Set(players.map(p => p.vip_tier).filter(Boolean))].sort(),
@@ -395,6 +399,21 @@ export default function Segments({ s, lang }) {
     if (!moveWeek && latestCapture) setMoveWeek(latestCapture);
   }, [latestCapture, moveWeek]);
 
+  // A week is the sensible default, so the opening comparison is the newest
+  // capture against the last one at least seven days older — not whichever
+  // capture happens to sit immediately before it.
+  useEffect(() => {
+    if (moveFrom || !moveWeek || captures.length < 2) return;
+    const to = new Date(`${moveWeek}T12:00:00Z`);
+    const weekBack = captures.filter(c => {
+      const d = new Date(`${c}T12:00:00Z`);
+      return d < to && (to - d) >= 6.5 * 86400000;
+    });
+    const before = captures.filter(c => c < moveWeek);
+    setMoveFrom(weekBack.length ? weekBack[weekBack.length - 1]
+              : before.length ? before[before.length - 1] : null);
+  }, [moveWeek, moveFrom, captures]);
+
   const baselineByStage = useMemo(() => Object.fromEntries(
     trend.filter(r => r.captured_on === baselineCapture)
       .map(r => [r.lifecycle, Number(r.players) || 0])
@@ -419,6 +438,14 @@ export default function Segments({ s, lang }) {
     () => captures.slice(1).reverse(),
     [captures]
   );
+  const moveFroms = useMemo(
+    () => captures.filter(c => !moveWeek || c < moveWeek).reverse(),
+    [captures, moveWeek]
+  );
+  const spanDays = useMemo(() => {
+    if (!moveFrom || !moveWeek) return null;
+    return Math.round((new Date(`${moveWeek}T12:00:00Z`) - new Date(`${moveFrom}T12:00:00Z`)) / 86400000);
+  }, [moveFrom, moveWeek]);
   // capture -> stage -> players, for the grid below the cards.
   const byCapture = useMemo(() => {
     const by = {};
@@ -969,16 +996,28 @@ export default function Segments({ s, lang }) {
         {latestMoves.length === 0 ? (
           <Panel style={{ padding: "13px 16px", fontSize: 12.5, color: C.inkDim, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
             <span>{captures.length < 2 ? s.seg.moves.needsTwo : s.seg.moves.none}</span>
-            {moveWeeks.length > 1 && (
-              <select value={moveWeek || ""} onChange={e => { setMoveWeek(e.target.value); setMoveFilter(""); setMoveTransition(""); }}
+            {/* Two ends, because "the previous capture" stopped meaning "a week ago". */}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 11.5, color: C.inkFaint }}>{s.seg.moves.rangeFrom}</span>
+              <select value={moveFrom || ""} onChange={e => { setMoveFrom(e.target.value); setMoveFilter(""); setMoveTransition(""); }}
                 style={{ ...input, padding: "5px 9px", fontSize: 12 }}>
-                {moveWeeks.map(c => (
-                  <option key={c} value={c}>
-                    {s.seg.history.weekTo.replace("{d}", fmtDay(c, lang))}{estimatedOn[c] ? " *" : ""}
-                  </option>
+                {moveFroms.map(c => (
+                  <option key={c} value={c}>{fmtDay(c, lang)}{estimatedOn[c] ? " *" : ""}</option>
                 ))}
               </select>
-            )}
+              <span style={{ fontSize: 11.5, color: C.inkFaint }}>{s.seg.moves.rangeTo}</span>
+              <select value={moveWeek || ""} onChange={e => { setMoveWeek(e.target.value); setMoveFrom(null); setMoveFilter(""); setMoveTransition(""); }}
+                style={{ ...input, padding: "5px 9px", fontSize: 12 }}>
+                {moveWeeks.map(c => (
+                  <option key={c} value={c}>{fmtDay(c, lang)}{estimatedOn[c] ? " *" : ""}</option>
+                ))}
+              </select>
+              {spanDays != null && (
+                <span style={{ fontSize: 11.5, color: spanDays === 7 ? C.inkFaint : C.warn }}>
+                  {s.seg.moves.spanDays.replace("{n}", String(spanDays))}
+                </span>
+              )}
+            </span>
           </Panel>
         ) : (
           <>
@@ -1006,17 +1045,28 @@ export default function Segments({ s, lang }) {
                     .replace("{from}", fmtDay(latestMoves[0].prev_captured_on, lang))
                     .replace("{to}", fmtDay(latestMoves[0].captured_on, lang))}
                 </span>
-                {moveWeeks.length > 1 && (
-                  <select value={moveWeek || ""} onChange={e => { setMoveWeek(e.target.value); setMoveFilter(""); setMoveTransition(""); }}
+                {/* Two ends, because "the previous capture" stopped meaning "a week ago". */}
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 11.5, color: C.inkFaint }}>{s.seg.moves.rangeFrom}</span>
+                  <select value={moveFrom || ""} onChange={e => { setMoveFrom(e.target.value); setMoveFilter(""); setMoveTransition(""); }}
                     style={{ ...input, padding: "5px 9px", fontSize: 12 }}>
-                    {moveWeeks.map(c => (
-                      <option key={c} value={c}>
-                        {s.seg.history.weekTo.replace("{d}", fmtDay(c, lang))}
-                        {estimatedOn[c] ? " *" : ""}
-                      </option>
+                    {moveFroms.map(c => (
+                      <option key={c} value={c}>{fmtDay(c, lang)}{estimatedOn[c] ? " *" : ""}</option>
                     ))}
                   </select>
-                )}
+                  <span style={{ fontSize: 11.5, color: C.inkFaint }}>{s.seg.moves.rangeTo}</span>
+                  <select value={moveWeek || ""} onChange={e => { setMoveWeek(e.target.value); setMoveFrom(null); setMoveFilter(""); setMoveTransition(""); }}
+                    style={{ ...input, padding: "5px 9px", fontSize: 12 }}>
+                    {moveWeeks.map(c => (
+                      <option key={c} value={c}>{fmtDay(c, lang)}{estimatedOn[c] ? " *" : ""}</option>
+                    ))}
+                  </select>
+                  {spanDays != null && (
+                    <span style={{ fontSize: 11.5, color: spanDays === 7 ? C.inkFaint : C.warn }}>
+                      {s.seg.moves.spanDays.replace("{n}", String(spanDays))}
+                    </span>
+                  )}
+                </span>
               </span>
             </div>
 
