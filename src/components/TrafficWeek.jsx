@@ -3,7 +3,7 @@ import { Users, UserPlus, Activity, Coins } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, alpha } from "../lib/theme";
 import { weekRangeLabel, formatWeek } from "../lib/period";
-import { fmtMoney } from "../lib/currency";
+import { fmtMoney, fromDisplayAmount, editableAmount, currencyCode } from "../lib/currency";
 import { Panel, SectionHeading, Spinner, KpiCard, fmtDOP } from "./ui";
 import { useSortedRows } from "../lib/sortRows";
 import { SortHeader } from "./SortHeader";
@@ -91,6 +91,8 @@ export default function TrafficWeek({ s, lang }) {
 
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState("");
+  // What the box was prefilled with, so an untouched box writes nothing.
+  const [draft0, setDraft0] = useState("");
   const [saving, setSaving] = useState(null);
 
   // The week list and the totals come from the same view, so the picker can
@@ -126,15 +128,31 @@ export default function TrafficWeek({ s, lang }) {
 
   useEffect(() => { loadWeek(); }, [loadWeek]);
 
+  function startEdit(channel, current) {
+    const prefill = editableAmount(current);
+    setEditing(channel);
+    setDraft(prefill);
+    setDraft0(prefill);
+  }
+
+  /**
+   * `channel_spend.spend_dop` stores pesos and the box takes whatever currency
+   * the dashboard is showing, so the typed figure is converted back before it
+   * is written. Straight through, with the view in USD, typing 500 stored
+   * DOP 500 — which then read back as USD 8.
+   */
   async function commitSpend(channel) {
     const raw = draft.trim();
     setEditing(null);
-    if (raw === "") return;
-    const value = Number(raw.replace(/[^0-9.-]/g, ""));
-    if (!Number.isFinite(value)) return;
+    if (raw === "" || raw === draft0) return;
+    const typed = Number(raw.replace(/[^0-9.-]/g, ""));
+    if (!Number.isFinite(typed)) return;
+    const value = fromDisplayAmount(typed);
+    if (value == null) return;
     setSaving(channel);
     const { error: err } = await supabase.from("channel_spend").upsert({
-      week_start: week, channel, spend_dop: value, updated_at: new Date().toISOString(),
+      week_start: week, channel, spend_dop: Math.round(value * 100) / 100,
+      updated_at: new Date().toISOString(),
     }, { onConflict: "week_start,channel" });
     setSaving(null);
     if (err) { setError(err.message); return; }
@@ -247,23 +265,26 @@ export default function TrafficWeek({ s, lang }) {
                     <td style={{ ...td, color: C.inkDim }}>{fmtPct(r.engagement_rate)}</td>
                     <td style={{ ...td, color: C.inkDim }}>{fmtInt(r.conversions)}</td>
                     <td
-                      onClick={() => { setEditing(r.channel); setDraft(r.spend == null ? "" : String(r.spend)); }}
+                      onClick={() => startEdit(r.channel, r.spend)}
                       title={s.traffic.spendHint}
                       style={{ ...td, cursor: "pointer", color: r.spend == null ? C.inkFaint : C.ink }}
                     >
                       {editing === r.channel ? (
-                        <input
-                          autoFocus
-                          type="number"
-                          value={draft}
-                          onChange={e => setDraft(e.target.value)}
-                          onBlur={() => commitSpend(r.channel)}
-                          onKeyDown={e => {
-                            if (e.key === "Enter") commitSpend(r.channel);
-                            if (e.key === "Escape") setEditing(null);
-                          }}
-                          style={{ width: 96, background: C.inset, border: `1px solid ${C.accent}`, borderRadius: 6, color: C.ink, padding: "4px 6px", fontSize: 12.5, textAlign: "right" }}
-                        />
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                          <span style={{ fontSize: 10.5, color: C.inkDim }}>{currencyCode()}</span>
+                          <input
+                            autoFocus
+                            type="number"
+                            value={draft}
+                            onChange={e => setDraft(e.target.value)}
+                            onBlur={() => commitSpend(r.channel)}
+                            onKeyDown={e => {
+                              if (e.key === "Enter") commitSpend(r.channel);
+                              if (e.key === "Escape") setEditing(null);
+                            }}
+                            style={{ width: 96, background: C.inset, border: `1px solid ${C.accent}`, borderRadius: 6, color: C.ink, padding: "4px 6px", fontSize: 12.5, textAlign: "right" }}
+                          />
+                        </span>
                       ) : saving === r.channel ? <Spinner />
                         : r.spend == null ? "—" : fmtDOP(Number(r.spend))}
                     </td>

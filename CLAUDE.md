@@ -1448,3 +1448,40 @@ y **nunca se escribió el archivo**, contra lo que dice este mismo documento.
 `supabase/migrations/20261221_retention_base_and_moves.sql` los recoge tal como
 están, junto con el corte nuevo. El rollback deshace solo el corte: borrar los
 otros cuatro dejaría pantallas vivas sin su vista.
+
+## Una caja de texto no hereda la moneda de la pantalla
+
+El dashboard guarda **todo el dinero en DOP** y lo pinta a través de
+`fmtMoney`, que convierte a USD cuando el selector dice USD. Las cajas donde
+alguien escribe no hacían ni lo uno ni lo otro: leían el número crudo de la
+base, lo ponían al lado de una celda que decía «USD 12», y escribían lo tecleado
+tal cual como pesos.
+
+Con la vista en USD, teclear 500 en el gasto de una semana guardaba **DOP 500**,
+que la misma pantalla devolvía como USD 8. El error es de 61x y es silencioso:
+nada falla, el número simplemente queda dividido por el tipo de cambio.
+
+- `fromDisplayAmount()` es el espejo de `toDisplayAmount()` y tiene que seguir
+  siéndolo. Usa el **mismo guardia** (`state.currency === 'USD' && dopPerUsd`),
+  así que cuando no hay tipo de cambio la pantalla dice DOP y la escritura
+  guarda DOP — las dos no pueden discrepar sobre en qué moneda está el número.
+- `editableAmount()` prefija la caja con **lo que la celda está enseñando**, no
+  con lo guardado. Abrir la caja no puede cambiar lo que dice.
+- Las cajas **no escriben si no se tocaron** (`draft === draft0`). El prefijo se
+  redondea a centavos, y volver a pesos movería el valor guardado unos centavos
+  cada vez que alguien abre y cierra sin editar.
+- Cada caja **dice su moneda al lado**. Era lo único que faltaba para que el
+  error fuera imposible de cometer, y no estaba en ninguna.
+- Cuatro sitios, no uno: el gasto semanal (`weekly_spend`), el gasto por canal
+  (`channel_spend`), el CPA del afiliado (`affiliates.cpa_amount`) y los pagos a
+  afiliados (`affiliate_payouts.amount`). Los tres últimos estaban vacíos, así
+  que solo una fila real se vio afectada.
+- **`ManualCorrections` es el caso contrario y se queda como está.** Esa rejilla
+  enseña y guarda la columna cruda sin pasar por `fmtMoney`, así que ya
+  redondea bien; lo que le faltaba era decir que es siempre DOP. Las cabeceras
+  de las dos columnas de dinero lo dicen ahora.
+- `scripts/verify-currency-roundtrip.mjs` lo guarda en el build, 26 casos. La
+  invariante es una frase: **lo que una caja prefija, guardado sin tocar, deja
+  la cifra donde estaba.** Mutation-tested tres veces: devolver el número tal
+  cual (el bug original) rompe 7, prefijar el DOP crudo rompe 4, y convertir sin
+  tipo de cambio rompe 1.

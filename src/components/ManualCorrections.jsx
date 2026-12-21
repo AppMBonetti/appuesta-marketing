@@ -9,9 +9,9 @@ import { Panel, Spinner } from "./ui";
 const FIELDS = [
   { key: "registrations", labelKey: "registrations", kind: "int" },
   { key: "ftds", labelKey: "ftds", kind: "int" },
-  { key: "ftd_revenue", labelKey: "ftdRevenue", kind: "num" },
+  { key: "ftd_revenue", labelKey: "ftdRevenue", kind: "num", money: true },
   { key: "deposit_count", labelKey: "depositCount", kind: "int" },
-  { key: "deposit_amount", labelKey: "depositAmount", kind: "num" },
+  { key: "deposit_amount", labelKey: "depositAmount", kind: "num", money: true },
   { key: "depositors", labelKey: "depositors", kind: "int" },
   { key: "active_players", labelKey: "activePlayers", kind: "int" },
 ];
@@ -118,7 +118,15 @@ export default function ManualCorrections({ s, lang }) {
             <thead>
               <tr>
                 <th style={th}>{s.manual.date}</th>
-                {FIELDS.map(f => <th key={f.key} style={th}>{s.manual[f.labelKey]}</th>)}
+                {/* This grid shows and stores the raw column, so it is always
+                    pesos whatever the currency toggle says. The other money
+                    boxes in the app follow the toggle; this one cannot, so it
+                    names its unit instead of leaving it to be assumed. */}
+                {FIELDS.map(f => (
+                  <th key={f.key} style={th}>
+                    {s.manual[f.labelKey]}{f.money ? " (DOP)" : ""}
+                  </th>
+                ))}
                 <th style={th}>{s.manual.note}</th>
                 <th style={th} />
               </tr>

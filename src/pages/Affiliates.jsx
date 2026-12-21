@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabaseClient";
 import { C } from "../lib/theme";
 import { KpiCard, Panel, SectionHeading, Spinner, fmtDOP } from "../components/ui";
 import { downloadCsv } from "../lib/csv";
+import { fromDisplayAmount, editableAmount, currencyCode } from "../lib/currency";
 import { useSortedRows } from "../lib/sortRows";
 import { SortHeader } from "../components/SortHeader";
 import { parseAffiliateReportFile } from "../lib/importers/affiliateReport";
@@ -67,7 +68,10 @@ function AffiliateForm({ t, initial, onSaved, onCancel }) {
   const editing = !!initial;
   const [form, setForm] = useState(() => ({
     code: initial?.code ?? "", name: initial?.name ?? "",
-    commission_pct: initial?.commission_pct ?? "", cpa_amount: initial?.cpa_amount ?? "",
+    commission_pct: initial?.commission_pct ?? "",
+    // Shown with fmtDOP, which converts, so the box has to be prefilled in the
+    // same currency and converted back on save.
+    cpa_amount: editableAmount(initial?.cpa_amount),
     active: initial?.active ?? true, notes: initial?.notes ?? "",
   }));
   const [saving, setSaving] = useState(false);
@@ -83,7 +87,8 @@ function AffiliateForm({ t, initial, onSaved, onCancel }) {
     setError(null);
     const row = {
       code, name: form.name.trim(), commission_pct: pct,
-      cpa_amount: Number(form.cpa_amount || 0), active: form.active, notes: form.notes.trim() || null,
+      cpa_amount: Math.round((fromDisplayAmount(form.cpa_amount || 0) ?? 0) * 100) / 100,
+      active: form.active, notes: form.notes.trim() || null,
     };
     const { error: err } = editing
       ? await supabase.from("affiliates").update(row).eq("code", initial.code)
@@ -107,7 +112,7 @@ function AffiliateForm({ t, initial, onSaved, onCancel }) {
         <label style={label}>{t.form.pct}
           <input style={inputStyle} type="number" min="0" max="100" step="0.5" value={form.commission_pct} onChange={e => set("commission_pct", e.target.value)} placeholder="20" />
         </label>
-        <label style={label}>{t.form.cpa}
+        <label style={label}>{`${t.form.cpa} (${currencyCode()})`}
           <input style={inputStyle} type="number" min="0" step="50" value={form.cpa_amount} onChange={e => set("cpa_amount", e.target.value)} placeholder="0" />
         </label>
         <label style={{ ...label, gridColumn: "1 / -1" }}>{t.form.notes}
@@ -281,8 +286,10 @@ function PayoutsPanel({ t, lang, affiliate, payouts, onChanged }) {
     useSortedRows(payouts, PAYOUT_SORT_COLUMNS);
 
   async function add() {
-    const value = Number(amount);
-    if (!(value > 0)) { setError(t.payouts.amountRequired); return; }
+    const typed = Number(amount);
+    if (!(typed > 0)) { setError(t.payouts.amountRequired); return; }
+    // The column is DOP and the box takes the currency on screen.
+    const value = Math.round((fromDisplayAmount(typed) ?? 0) * 100) / 100;
     setSaving(true);
     setError(null);
     const { error: err } = await supabase.from("affiliate_payouts").insert({
@@ -308,7 +315,7 @@ function PayoutsPanel({ t, lang, affiliate, payouts, onChanged }) {
       <div style={{ fontSize: 12, color: C.inkFaint, margin: "3px 0 12px" }}>{t.payouts.sub}</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <input style={inputStyle} type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} />
-        <input style={{ ...inputStyle, width: 150 }} type="number" min="0" step="100" placeholder={t.payouts.amount} value={amount} onChange={e => setAmount(e.target.value)} />
+        <input style={{ ...inputStyle, width: 150 }} type="number" min="0" step="100" placeholder={`${t.payouts.amount} (${currencyCode()})`} value={amount} onChange={e => setAmount(e.target.value)} />
         <input style={{ ...inputStyle, flex: 1, minWidth: 160 }} placeholder={t.payouts.note} value={note} onChange={e => setNote(e.target.value)} />
         <button style={btn(true)} onClick={add} disabled={saving}><Plus size={14} /> {t.payouts.add}</button>
       </div>
