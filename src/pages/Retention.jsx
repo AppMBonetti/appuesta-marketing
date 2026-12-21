@@ -6,8 +6,9 @@ import { SectionHeading, Panel, Spinner, EmptyState } from "../components/ui";
 import { useSortedRows } from "../lib/sortRows";
 import { SortHeader } from "../components/SortHeader";
 import CohortDrill from "../components/CohortDrill";
+import RetentionHeadline from "../components/RetentionHeadline";
 
-const MONTH_INDEXES = [0, 1, 2, 3];
+const MONTH_INDEXES = [1, 2, 3, 4];
 
 /**
  * Heat scale for a retention percentage.
@@ -117,7 +118,7 @@ const TIER_SORT_COLUMNS = [
 
 export default function Retention({ s, lang }) {
   const [view, setView] = useState("total");
-  const [granularity, setGranularity] = useState("period");
+  const [granularity, setGranularity] = useState("month");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [monthly, setMonthly] = useState([]);
@@ -167,7 +168,7 @@ export default function Retention({ s, lang }) {
         <div style={{ display: "flex", gap: 8 }}>
           {view === "total" && (
             <div style={{ display: "flex", background: C.panel, border: `1px solid ${C.panelBorder}`, borderRadius: 9, padding: 3, gap: 2 }}>
-              {["period", "month"].map(g => (
+              {["month", "period"].map(g => (
                 <button key={g} onClick={() => setGranularity(g)} style={{ padding: "6px 14px", borderRadius: 7, border: "none", cursor: "pointer", fontSize: 12.5, fontWeight: 500, background: granularity === g ? C.panelBorder : "transparent", color: granularity === g ? C.ink : C.inkDim }}>{s.granToggle[g]}</button>
               ))}
             </div>
@@ -182,6 +183,8 @@ export default function Retention({ s, lang }) {
 
       {loading && <div style={{ display: "flex", justifyContent: "center", padding: 60 }}><Spinner size={22} /></div>}
       {error && <Panel style={{ color: C.negative, marginTop: 12 }}>{error}</Panel>}
+
+      {!loading && !error && view === "total" && <RetentionHeadline s={s} lang={lang} />}
 
       {!loading && !error && view === "total" && (
         granularity === "period" ? (
