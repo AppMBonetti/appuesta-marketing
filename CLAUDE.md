@@ -1374,3 +1374,68 @@ cosa. `stage_moves_between(desde, hasta)` toma los dos extremos:
 - `EXECUTE` revocado de `public` y `anon`, concedido a `authenticated` — una
   función nueva se concede a `public` por defecto y eso llega a `anon` por el
   esquema REST.
+
+### 52% arriba y 48% abajo son el mismo numerador
+
+Marcos leyó el titular de noviembre (52.0%) contra el «Mes +1» de la cohorte de
+octubre (48%) y no cuadraba. Las dos cifras eran correctas y **comparten los
+mismos jugadores retenidos**; lo que cambia es el denominador:
+
+| | base | volvieron | |
+|---|---|---|---|
+| titular de noviembre | 637 — todo el que depositó en octubre | 331 | **52.0%** |
+| cohorte de octubre, mes +1 | 508 — solo los que *entraron* en octubre | 243 | **47.8%** |
+
+Los 243 son un subconjunto de los 331. La cohorte nunca es la base entera: es
+la mitad nueva de ella.
+
+Y la otra mitad es la noticia. Partida la base en quien estrenó el mes pasado y
+quien ya venía de antes, el patrón se repite todos los meses:
+
+| vuelven en | estrenaron el mes pasado | ya venían |
+|---|---|---|
+| octubre | 61.8% (144) | 82.2% (45) |
+| noviembre | **48.1% (505)** | **66.7% (132)** |
+| diciembre* | 42.0% (417) | 73.6% (341) |
+
+- **El porcentaje mensual se mueve con la mezcla de adquisición, no solo con lo
+  bien que retenemos.** Noviembre leyó 52.0% contra el 66.7% de octubre sobre
+  todo porque su base era 505 novatos contra 132 veteranos, mientras que la de
+  octubre era 144 contra 45. Diciembre sube a 56.2% con la mezcla al revés.
+- Las columnas van en `monthly_retention` (`base_nuevos`, `retenidos_nuevos`,
+  `base_veteranos`, `retenidos_veteranos` y sus porcentajes) y **teselan exacto**
+  en los cinco meses: las dos bases suman `base_anterior` y los dos retenidos
+  suman `retenidos`. Los dos jugadores con período de depósito y sin
+  `first_deposit_date` — la costura entre los dos reportes — caen del lado
+  «ya venían» y nunca cuentan como retenidos, igual que en `retenidos`.
+- **Cada porcentaje lleva su denominador debajo.** Septiembre tiene 4 veteranos
+  y ninguno volvió; un «0.0%» suelto al lado del 66.7% de noviembre invita a
+  compararlos.
+- La nota de la cohorte apunta hacia arriba y la del titular hacia abajo, porque
+  la pregunta nace de ver las dos tablas en la misma pantalla.
+
+### Y la caída a los dos y tres meses es casi toda cobertura parcial
+
+La otra lectura era que la retención se desploma pasados dos o tres meses. En
+las celdas **maduras** no ocurre: la cohorte de agosto va 50.6% → 50.6% → 45.8%
+en los meses +1, +2 y +3. Lo que se desploma en la esquina del grid son las
+celdas de diciembre, que son un piso con once días sin cargar: 37.3%, 38.2%,
+37.8% y 41.9%, todas `mature = false`.
+
+- La caída grande es la primera, de la base al mes +1 (100% → ~50%), y después
+  la curva se aplana. Esa es la forma normal y es buena noticia.
+- **Una celda plana no quiere decir los mismos jugadores.** De los 83 de agosto,
+  42 depositaron en septiembre y 42 en octubre, pero solo **37 son los mismos**:
+  5 se saltaron septiembre y volvieron. **31 de 83 (37%) han pagado todos los
+  meses desde que entraron.**
+- Al leer el grid, mirar primero `mature`. Una cifra con asterisco no se compara
+  contra una sin él.
+
+### Las migraciones de #59 no estaban en el repo
+
+`monthly_retention`, el arreglo de `cohort_retention_monthly`,
+`stage_moves_between()` y `reactivated_players()` se aplicaron a la base por MCP
+y **nunca se escribió el archivo**, contra lo que dice este mismo documento.
+`supabase/migrations/20261221_retention_base_and_moves.sql` los recoge tal como
+están, junto con el corte nuevo. El rollback deshace solo el corte: borrar los
+otros cuatro dejaría pantallas vivas sin su vista.
