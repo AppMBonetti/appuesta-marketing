@@ -1411,6 +1411,15 @@ quien ya venía de antes, el patrón se repite todos los meses:
 - **Cada porcentaje lleva su denominador debajo.** Septiembre tiene 4 veteranos
   y ninguno volvió; un «0.0%» suelto al lado del 66.7% de noviembre invita a
   compararlos.
+- **Dos columnas nombradas no son una pregunta.** Salieron como «Ret. ·
+  estrenaron» y «Ret. · ya venían» y Marcos preguntó qué eran: leídas solas
+  parecen dos métricas más. Llevan una cabecera que las abarca —
+  «De la base del mes anterior, ¿quién volvió?» — y debajo solo «los que
+  estrenaron» y «los que ya venían». Son una pregunta hecha a las dos mitades
+  de la base, no dos indicadores nuevos.
+- La base de la cohorte (508 en octubre) y el denominador «estrenaron» (505)
+  difieren en los 3 de la costura entre los dos reportes, la misma que el Mes +0
+  enseña como 99.4%. Se ven como 48% y 48.1%.
 - La nota de la cohorte apunta hacia arriba y la del titular hacia abajo, porque
   la pregunta nace de ver las dos tablas en la misma pantalla.
 

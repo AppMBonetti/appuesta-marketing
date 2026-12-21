@@ -179,6 +179,17 @@ export default function RetentionHeadline({ s, lang }) {
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 980 }}>
             <thead>
+              {/* The two rightmost columns needed a question over them. Named
+                  on their own they read as two more metrics; what they are is
+                  one question asked of the two halves of the base. */}
+              <tr>
+                <th colSpan={8} style={{ ...th, padding: 0 }} />
+                <th colSpan={2} style={{ ...th, textAlign: "center", paddingBottom: 2,
+                                          borderLeft: `1px solid ${C.panelBorder}`,
+                                          color: C.ink, fontWeight: 600, letterSpacing: 0.2 }}>
+                  {t.splitGroup}
+                </th>
+              </tr>
               <tr>
                 <th style={{ ...th, textAlign: "left" }}>{t.cols.month}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t.cols.base}</th>
@@ -188,9 +199,11 @@ export default function RetentionHeadline({ s, lang }) {
                 <th style={{ ...th, textAlign: "right" }}>{t.cols.lost}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t.cols.retention}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t.cols.vsGoal}</th>
-                <th style={{ ...th, textAlign: "right", borderLeft: `1px solid ${C.panelBorder}` }}
+                <th style={{ ...th, textAlign: "right", paddingTop: 0,
+                             borderLeft: `1px solid ${C.panelBorder}` }}
                     title={t.splitNewTip}>{t.cols.retNew}</th>
-                <th style={{ ...th, textAlign: "right" }} title={t.splitOldTip}>{t.cols.retOld}</th>
+                <th style={{ ...th, textAlign: "right", paddingTop: 0 }}
+                    title={t.splitOldTip}>{t.cols.retOld}</th>
               </tr>
             </thead>
             <tbody>
