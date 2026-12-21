@@ -1277,3 +1277,65 @@ nunca lo toca.
 - **"15 d" no quiere decir nada por sí solo.** ¿Quince días desde qué? Son
   quince días *en los que apostó y perdió*, entre dos fechas, y las dos mitades
   tienen que estar en pantalla.
+
+## La cohorte y la retención son dos preguntas, y la meta cuelga de la segunda
+
+La página de Retención tenía una sola tabla: la cohorte de FTD. Responde "de
+los que entraron en agosto, quién sigue pagando" y **no puede** responder
+"estamos reteniendo a los jugadores que tenemos", porque cada fila tiene un
+denominador distinto. La segunda es la que lleva meta — 55% — y no estaba.
+
+`monthly_retention` parte los depositantes de cada mes en lo único que pueden
+ser contra el mes anterior:
+
+| | |
+|---|---|
+| **retenidos** | depositaron el mes pasado y este |
+| **reactivados** | habían depositado antes, se saltaron el mes pasado, volvieron |
+| **nuevos** | primer depósito este mes |
+
+y cuenta los **perdidos**: los del mes pasado que no volvieron.
+`retention_pct` = retenidos / base del mes anterior.
+
+| mes | base | retenidos | reactivados | nuevos | perdidos | retención |
+|---|---|---|---|---|---|---|
+| septiembre | 87 | 42 | 0 | 144 | 43 | 48.3% |
+| octubre | 189 | 126 | 5 | 505 | 62 | **66.7%** |
+| noviembre | 637 | 331 | 9 | 417 | 305 | 52.0% |
+| diciembre* | 758 | 426 | **27** | 140 | 331 | **56.2%** |
+
+- **La columna de reactivados es la que nadie podía ver**, y es la que mueve
+  una campaña de recuperación: 27 en diciembre contra 9 en noviembre. De los
+  305 perdidos tras noviembre, 23 volvieron en diciembre (7.5%); de los 62
+  perdidos tras septiembre, 8 volvieron (12.9%).
+- **Un mes incompleto es un piso, no un veredicto.** Diciembre lee 56.2% con
+  once días sin cargar. El titular separa "último mes cerrado" (noviembre,
+  52.0%, bajo meta) de "mes en curso", y la tabla marca el mes parcial con la
+  fecha hasta donde llega.
+- **La meta vive en `app_settings.retention_goal_pct`**, leída por una
+  subconsulta escalar una vez por sentencia — nunca por una función `STABLE`
+  con `SET`, que es la trampa de inlining que este archivo documenta cinco
+  veces. Cambiarla no es una migración.
+- La barra del titular dibuja la meta como una línea vertical cruzando la
+  barra, no como un número al lado: la pregunta es "estamos arriba o abajo",
+  y eso no debería requerir aritmética.
+
+### Mes +0 pedía dos depósitos mientras los demás pedían uno
+
+`cohort_retention_monthly` exigía `deposits >= 2` cuando el mes era el del
+propio FTD y `>= 1` en todos los demás. Dos reglas en la misma fila, así que
+la primera columna del grid era "¿volvió a depositar dentro de su propio mes de
+entrada?" disfrazada de retención. Marcos lo leyó de la forma obvia y no
+cuadraba: *"no sé por qué mes 0 no es 100%"*.
+
+Una sola regla ahora: depositó al menos una vez en ese mes. Mes +0 es entonces
+la cohorte misma — la base — así que no se dibuja como porcentaje: la columna
+«Base (100%)» lleva el conteo y el grid empieza en Mes +1.
+
+- **Da 100.0% en agosto, septiembre y diciembre, y 99.4% / 99.8% en octubre y
+  noviembre.** Esos 3 y 1 jugadores son la costura entre los dos reportes que
+  "Stage history" ya documenta: el de pagos no tiene un depósito que el de
+  jugadores sí. Es pequeña y ahora es visible en vez de estar escondida tras
+  una regla distinta.
+- El grid mensual es el estado por defecto. El de período existe pero es
+  demasiado granular para ser lo primero que se ve.
