@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, CalendarClock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CalendarClock, Clock } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, alpha } from "../lib/theme";
 import { SectionHeading, Panel, Spinner, fmtDOP } from "./ui";
@@ -14,6 +14,13 @@ import { SortHeader } from "./SortHeader";
  *
  * Futures stay Open for months by design, so only bets whose event has already
  * been played count as a missing settlement.
+ *
+ * A day after the export's last day is NOT a gap. The Altenar export lands on
+ * Mondays and Thursdays and covers up to the day before, so the days between
+ * the cut-off and today used to come out red every single day — today among
+ * them, which cannot be exported by definition. A warning that is lit every
+ * day stops being read, so the two are now separate: `missing` is a day with
+ * no bets inside what the export covers, `pending` is one after it.
  */
 // Sorting by stake or potential payout is how you find the settlement worth
 // chasing first, which is the point of this list.
@@ -25,25 +32,32 @@ const STALE_SORT_COLUMNS = [
   { key: "daysOpen", label: s => s.coverage.openDays, value: b => b.days_since_event },
 ];
 
-export default function DataCoverage({ s, lang }) {
+// `version` is bumped by the Imports screen after every successful import.
+// Without it this panel kept the answer it fetched when the page loaded, so
+// importing a file and then reading "8 days with no data" right above a
+// history that already listed that import was the normal outcome.
+export default function DataCoverage({ s, lang, version = 0 }) {
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState([]);
+  const [pending, setPending] = useState([]);
   const [stale, setStale] = useState([]);
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [coverageRes, staleRes] = await Promise.all([
+      const [coverageRes, pendingRes, staleRes] = await Promise.all([
         supabase.from("bet_coverage").select("*").eq("missing", true).order("day"),
+        supabase.from("bet_coverage").select("*").eq("pending", true).order("day"),
         supabase.from("stale_open_bets").select("*").limit(25),
       ]);
       if (!active) return;
       setMissing(coverageRes.data || []);
+      setPending(pendingRes.data || []);
       setStale(staleRes.data || []);
       setLoading(false);
     })();
     return () => { active = false; };
-  }, []);
+  }, [version]);
 
   const { sorted: staleSorted, sort: staleSort, toggle: staleToggle } =
     useSortedRows(stale, STALE_SORT_COLUMNS);
@@ -51,6 +65,11 @@ export default function DataCoverage({ s, lang }) {
   if (loading) return <div style={{ display: "flex", justifyContent: "center", padding: 30 }}><Spinner size={20} /></div>;
 
   const staleTotal = stale.reduce((sum, b) => sum + (Number(b.potential_payout) || 0), 0);
+  // Every row of the view carries it, so either list can name the cut-off.
+  const coveredTo = missing[0]?.covered_to ?? pending[0]?.covered_to ?? null;
+  // One day is the normal state between imports, so "1 días" would be the
+  // most-read string on this panel.
+  const plural = (n, one, many) => (n === 1 ? one : many);
   const noteStyle = { fontSize: 11.5, color: C.inkFaint, margin: "8px 0 0", lineHeight: 1.6, maxWidth: 760 };
 
   return (
@@ -58,13 +77,21 @@ export default function DataCoverage({ s, lang }) {
       <SectionHeading title={s.coverage.title} subtitle={s.coverage.sub} />
 
       {missing.length === 0 ? (
-        <Panel style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: C.positive, marginBottom: 20, padding: "12px 16px" }}>
-          <CheckCircle2 size={14} /> {s.coverage.allCovered}
+        <Panel style={{ marginBottom: 20, padding: "12px 16px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: C.positive }}>
+            <CheckCircle2 size={14} /> {s.coverage.allCovered}
+          </div>
+          {coveredTo && (
+            <div style={{ fontSize: 11.5, color: C.inkFaint, marginTop: 6 }}>
+              {s.coverage.coveredTo.replace("{d}", coveredTo)}
+            </div>
+          )}
         </Panel>
       ) : (
         <Panel style={{ marginBottom: 20, borderColor: `${alpha(C.negative, 25)}` }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: C.negative, fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
-            <AlertTriangle size={15} /> {missing.length} {s.coverage.missingDays}
+            <AlertTriangle size={15} /> {missing.length}{" "}
+            {plural(missing.length, s.coverage.missingDay, s.coverage.missingDays)}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {missing.map(d => (
@@ -74,6 +101,19 @@ export default function DataCoverage({ s, lang }) {
             ))}
           </div>
           <p style={noteStyle}>{s.coverage.missingHint}</p>
+        </Panel>
+      )}
+
+      {/* Expected, not wrong, so it is a quiet line and never red. */}
+      {pending.length > 0 && coveredTo && (
+        <Panel style={{ marginBottom: 20, padding: "10px 16px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: C.inkDim }}>
+            <Clock size={14} /> {pending.length}{" "}
+            {plural(pending.length, s.coverage.pendingDay, s.coverage.pendingDays)}
+          </div>
+          <p style={{ ...noteStyle, marginTop: 5 }}>
+            {s.coverage.pendingHint.replace("{d}", coveredTo)}
+          </p>
         </Panel>
       )}
 

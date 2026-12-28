@@ -107,7 +107,9 @@ const LEVELS = {
   bad: { Icon: XCircle, color: C.accent },
 };
 
-export default function DataHealth({ s }) {
+// `version` is bumped by the Imports screen after every successful import, so
+// this panel stops answering with what it read when the page loaded.
+export default function DataHealth({ s, version = 0 }) {
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -120,7 +122,7 @@ export default function DataHealth({ s }) {
       setLoading(false);
     })();
     return () => { active = false; };
-  }, []);
+  }, [version]);
 
   if (loading) return <div style={{ display: "flex", justifyContent: "center", padding: 30 }}><Spinner size={20} /></div>;
 
