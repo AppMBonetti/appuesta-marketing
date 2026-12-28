@@ -135,6 +135,10 @@ export default function Imports({ s, lang }) {
   const [importLog, setImportLog] = useState([]);
   const [lastBySource, setLastBySource] = useState({});
   const [loadingLog, setLoadingLog] = useState(true);
+  // Bumped after every successful import so the coverage and health panels
+  // refetch. They used to load once with the page and then contradict the
+  // history sitting right below them.
+  const [dataVersion, setDataVersion] = useState(0);
   const [cardState, setCardState] = useState({}); // source -> { phase, error, result }
   const [sourceTz, setSourceTz] = useState(DEFAULT_SOURCE_TZ);
   // The zone the stored bets were read with — what an incoming file is compared
@@ -493,10 +497,15 @@ export default function Imports({ s, lang }) {
       }
 
       loadLog();
+      setDataVersion(v => v + 1);
     } catch (e) {
       await supabase.from("data_imports").insert({ source, filename: file.name, row_count: 0, status: "failed" }).then(() => {}, () => {});
       setPhase(source, "error", { error: e.message });
       loadLog();
+      // A failed import can still have written rows before it threw — the
+      // Altenar run that died on safeupdate had already landed 12,424 bets —
+      // so the panels are refreshed on this path too.
+      setDataVersion(v => v + 1);
     }
   }
 
@@ -717,9 +726,9 @@ export default function Imports({ s, lang }) {
         <CheckCircle2 size={14} /> {s.cadenceNote}
       </div>
 
-      <DataHealth s={s} />
+      <DataHealth s={s} version={dataVersion} />
 
-      <DataCoverage s={s} lang={lang} />
+      <DataCoverage s={s} lang={lang} version={dataVersion} />
 
 
       <div style={{ fontSize: 13, color: C.inkDim, marginBottom: 10 }}>{s.importHistory}</div>

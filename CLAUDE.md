@@ -1485,3 +1485,71 @@ nada falla, el número simplemente queda dividido por el tipo de cambio.
   la cifra donde estaba.** Mutation-tested tres veces: devolver el número tal
   cual (el bug original) rompe 7, prefijar el DOP crudo rompe 4, y convertir sin
   tipo de cambio rompe 1.
+
+## Un día que todavía no se ha exportado no es un hueco
+
+«8 días sin datos: 21–28 de diciembre», justo encima de un historial que ya
+listaba el import de Altenar de hace dos minutos. Las apuestas de los días 21
+al 27 estaban en la base — 1,448, 1,643, 1,464, 807, 1,466, 1,741, 1,753 — y la
+pantalla decía que no.
+
+Dos fallos a la vez, y el segundo es el que lo volvió desconcertante.
+
+### `bet_coverage` llamaba hueco a lo que aún no ha llegado
+
+La vista generaba los días hasta `CURRENT_DATE` y marcaba `missing` cualquiera
+sin apuestas. El export de Altenar llega los lunes y los jueves y cubre hasta
+la víspera, así que **los días entre el corte y hoy salían en rojo siempre** —
+hoy entre ellos, que no puede estar exportado por definición. Un aviso
+encendido todos los días deja de leerse, que es lo contrario de lo que una
+lista de pendientes tiene que conseguir.
+
+Son dos cosas distintas y ahora se llaman distinto:
+
+| | |
+|---|---|
+| `missing` | cero apuestas en un día que el export **sí** cubre — o nadie apostó, o ese día se quedó fuera del archivo |
+| `pending` | cero apuestas **después** del último día exportado — esperado, entra con el próximo reporte |
+
+- **La serie sigue llegando a `CURRENT_DATE` a propósito.** Cortar en el último
+  día con apuestas haría que la pantalla se quedara callada si nadie exporta en
+  dos semanas, que es justo el fallo que esta vista existe para detectar. Los
+  días posteriores al corte se siguen viendo; lo que cambia es que se ven como
+  pendientes y no como huecos.
+- `covered_to` va en cada fila, así que la pantalla puede nombrar la fecha del
+  corte en vez de dejarla deducir.
+- **El resultado real: 0 huecos en los 141 días de operación**, y 1 pendiente
+  (hoy). `dashboard_health.missing_bet_days` pasó de 8 a 0 con la misma vista.
+- Comprobado contra el crudo día por día antes de cambiar nada: `bets`,
+  `players` y `stake` coinciden en los 141 días, cero discrepancias.
+
+### Y agregar una vez por día, no unir y después agregar
+
+La forma anterior unía la serie de días contra `bets` y agregaba el resultado,
+así que el `count(distinct player_key)` ordenaba las **147,452** filas de
+apuestas: `external merge Disk: 7080kB`, **858 ms** como `authenticated`.
+Agregando primero por día y uniendo lo agregado: **698 ms y sin spill**. Misma
+lección que el caché de deportes y `player_bet_profile`, tercera vez.
+
+### Los paneles no se enteraban de la importación
+
+`loadLog()` sí se llama al terminar un import — por eso el historial estaba al
+día. `DataCoverage` y `DataHealth` tenían `useEffect(..., [])` y **nadie les
+decía nada**, así que seguían enseñando lo que leyeron al cargar la página. El
+resultado es la peor combinación posible: historial fresco y cobertura vieja en
+la misma pantalla.
+
+- `Imports` lleva un `dataVersion` que sube tras cada import y los dos paneles
+  lo tienen en sus dependencias.
+- **Sube también en la rama de error**, porque un import que falla puede haber
+  escrito filas antes de reventar — el de Altenar que murió en `safeupdate` ya
+  había metido 12,424 apuestas.
+- La regla general: cualquier panel que lea la base en la pantalla de Imports
+  necesita esa dependencia. Un `useEffect` vacío ahí es un panel que miente en
+  cuanto alguien sube un archivo.
+
+### Y «1 días»
+
+`missingDays` y `pendingDays` eran siempre plurales. Un día pendiente es el
+estado normal entre importaciones, así que «1 días pendientes de importar» iba
+a ser la cadena más leída del panel.
